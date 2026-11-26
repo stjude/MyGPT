@@ -1,0 +1,123 @@
+cff-version: 1.2.0
+message: "If you use MyGPT, please cite the research article in preferred-citation."
+title: MyGPT
+type: software
+url: https://github.com/stjude/MyGPT
+authors:
+  - family-names: Patel
+    given-names: Jaimin
+  - family-names: Downing
+    given-names: Jude
+  - family-names: Ferguson
+    given-names: Hugh
+  - family-names: You
+    given-names: Thika
+  - family-names: Malinverni
+    given-names: Duccio
+  - family-names: Mathew
+    given-names: Steve D. A.
+  - family-names: Chen
+    given-names: Ines
+  - family-names: Sluter
+    given-names: Madison
+  - family-names: Moorefield
+    given-names: Beth
+  - family-names: Parej
+    given-names: Katalin
+  - family-names: Ragavan
+    given-names: Mukundan
+  - family-names: Morris
+    given-names: Cindy
+  - family-names: Keerthi
+    given-names: Dinesh
+  - family-names: Becerra Armada
+    given-names: Desiree
+  - family-names: Meszaros
+    given-names: Balint
+  - family-names: Trivedi
+    given-names: Vikas
+  - family-names: Alam
+    given-names: Shahinur
+  - family-names: Woodard
+    given-names: Anthony
+  - family-names: Alford
+    given-names: Dan
+  - family-names: Pathak
+    given-names: Sagar
+  - family-names: Li
+    given-names: Cai
+  - family-names: Umeton
+    given-names: Renato
+  - family-names: Rodriguez-Galindo
+    given-names: Carlos
+  - family-names: Lam
+    given-names: Catherine G.
+  - family-names: Gottschalk
+    given-names: Stephen
+  - family-names: Kalodimos
+    given-names: Charalampos G.
+  - family-names: Babu
+    given-names: M. Madan
+preferred-citation:
+  type: article
+  title: "Democratizing reliable knowledge-seeking with MyGPT: A Privacy-First, Open-Source Retrieval-Augmented Generation Platform"
+  authors:
+    - family-names: Patel
+      given-names: Jaimin
+    - family-names: Downing
+      given-names: Jude
+    - family-names: Ferguson
+      given-names: Hugh
+    - family-names: You
+      given-names: Thika
+    - family-names: Malinverni
+      given-names: Duccio
+    - family-names: Mathew
+      given-names: Steve D. A.
+    - family-names: Chen
+      given-names: Ines
+    - family-names: Sluter
+      given-names: Madison
+    - family-names: Moorefield
+      given-names: Beth
+    - family-names: Parej
+      given-names: Katalin
+    - family-names: Ragavan
+      given-names: Mukundan
+    - family-names: Morris
+      given-names: Cindy
+    - family-names: Keerthi
+      given-names: Dinesh
+    - family-names: Becerra Armada
+      given-names: Desiree
+    - family-names: Meszaros
+      given-names: Balint
+    - family-names: Trivedi
+      given-names: Vikas
+    - family-names: Alam
+      given-names: Shahinur
+    - family-names: Woodard
+      given-names: Anthony
+    - family-names: Alford
+      given-names: Dan
+    - family-names: Pathak
+      given-names: Sagar
+    - family-names: Li
+      given-names: Cai
+    - family-names: Umeton
+      given-names: Renato
+    - family-names: Rodriguez-Galindo
+      given-names: Carlos
+    - family-names: Lam
+      given-names: Catherine G.
+    - family-names: Gottschalk
+      given-names: Stephen
+    - family-names: Kalodimos
+      given-names: Charalampos G.
+    - family-names: Babu
+      given-names: M. Madan
+  journal: Nature Communications
+  volume: 17
+  year: 2026
+  start: "11939"
+  doi: 10.1038/s41467-026-78509-6

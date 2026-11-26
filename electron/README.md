@@ -103,17 +103,17 @@ The output installers will be placed in `electron/release/`:
 
 Keep installers out of Git; `electron/release/` is ignored. Distribute them as assets on [GitHub Releases](https://github.com/stjude/MyGPT/releases).
 
-1. Commit the 1.1.0 source changes and push them before creating the release tag. Keep the existing `v1.0.3` release unchanged.
-2. Rebuild the macOS installers with `npm run dist:mac` from `electron/`. Do not rename old 1.0.3 installers: the packaged app must contain version 1.1.0.
-3. On GitHub, choose **Releases > Draft a new release**, create tag `v1.1.0` on the release commit, and title the release `MyGPT Desktop 1.1.0`.
+1. Commit the 1.2.0 source changes and push them before creating the release tag. Keep the existing `v1.1.0` release unchanged.
+2. Rebuild the macOS installers with `npm run dist:mac` from `electron/`. Do not rename old 1.2.0 installers: the packaged app must contain version 1.1.0.
+3. On GitHub, choose **Releases > Draft a new release**, create tag `v1.2.0` on the release commit, and title the release `MyGPT Desktop 1.2.0`.
 4. Drag the new DMGs into the release's **Attach binaries** area. Wait for uploads to finish, then publish. To attach files after publishing, open the release, choose **Edit**, upload the files, and save.
 
 Alternatively, after creating the release, upload from the repository root with GitHub CLI:
 
 ```bash
-gh release upload v1.1.0 \
+gh release upload v1.2.0 \
    electron/release/MyGPT-1.1.0-arm64.dmg \
-   electron/release/MyGPT-1.1.0.dmg \
+   electron/release/MyGPT-1.2.0.dmg \
    --repo stjude/MyGPT
 ```
 

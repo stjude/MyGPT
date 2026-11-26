@@ -76,6 +76,12 @@ class OpenAILLMTests(TestCase):
         self.assertNotIn('think', payload)
         self.ollama.assert_not_called()
 
+    def test_openai_status_checks_models_endpoint(self):
+        response = APIClient().get(reverse('openai_status'))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {'online': True})
+        self.assertEqual(str(self.requests[0].url), 'https://api.openai.com/v1/models')
+
     def test_stream_translates_deltas_and_only_marks_completed_response_done(self):
         self.events = [
             {'type': 'response.created'},

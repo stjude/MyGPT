@@ -23,6 +23,7 @@ import json
 import re
 import queue
 import threading
+import httpx
 from ollama import Client as OllamaClient, ListResponse
 from django.contrib.auth.models import User
 from .openai_client import OpenAIResponsesClient, OpenAIResponseError, is_openai_model
@@ -1232,6 +1233,17 @@ def get_frontend_settings(request):
             'disable_chat_without_login': frontend_settings.disable_chat_without_login
         }
         return Response({'settings':frontend_settings_obj})
+
+@api_view(['GET'])
+def get_openai_status(request):
+    if not os.environ.get('OPENAI_API_KEY', '').strip():
+        return Response({'online': False}, status=503)
+    try:
+        OpenAIResponsesClient().check_connection()
+        return Response({'online': True})
+    except (OpenAIResponseError, httpx.HTTPError):
+        logger.exception("Unable to reach OpenAI API")
+        return Response({'online': False}, status=503)
     
 @api_view(['GET'])
 def add_demo_dataset_api(request):

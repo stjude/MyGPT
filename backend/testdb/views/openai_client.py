@@ -91,6 +91,11 @@ class OpenAIResponsesClient:
             timeout=httpx.Timeout(120.0, connect=15.0),
         )
 
+    def check_connection(self) -> None:
+        with self._client() as client:
+            response = client.get('models')
+            self._check_status(response)
+
     @staticmethod
     def _check_status(response: httpx.Response) -> None:
         if response.is_error:

@@ -41,6 +41,16 @@ function App() {
   const [showFAQ, setShowFAQ] = useState(currentSettings.showFAQ || defaultSettings.showFAQ)
   const [runtimeRevision, setRuntimeRevision] = useState(0)
 
+  const openSettings = () => {
+    setShowUpload(false)
+    setShowSettings(true)
+  }
+
+  const openUpload = () => {
+    setShowSettings(false)
+    setShowUpload(true)
+  }
+
   const settingsCallback = (newSettings: SetStateAction<typeof defaultSettings>) => {
     setCurrentSettings(settings => {
       const resolvedSettings = typeof newSettings === 'function' ? newSettings(settings) : newSettings
@@ -49,9 +59,6 @@ function App() {
         restriction_without_login: frontendSettings.restriction_without_login,
       }, frontendSettings.model_provider || 'ollama')
     })
-    if (typeof newSettings !== 'function' && newSettings.showSettings){
-      setShowSettings(newSettings.showSettings)
-    }
   }
 
   const loginCallback = (user:any) => {
@@ -194,8 +201,8 @@ function App() {
       <MsalProvider instance={msalInstance}>
         <div className='flex-1 flex flex-col min-h-0 overflow-hidden bg-gray-200 dark:bg-neutral-800'>
         <TopNav
-          setShowUpload={setShowUpload}
-          setShowSettings={setShowSettings} 
+          setShowUpload={openUpload}
+          setShowSettings={openSettings}
           setShowChatHistory={setShowChatHistory} 
           setPlotButton={setShowPlotButton}
           showLoginButton={frontendSettings.azure_login}
@@ -207,7 +214,7 @@ function App() {
         {showUpload ?
           <UploadMenu
             closeUpload={() => setShowUpload(false)}
-            openSettings={() => setShowSettings(true)}
+            openSettings={openSettings}
             currentSettings={currentSettings}
             settingsCallback={settingsCallback}
             user={user}
@@ -217,12 +224,7 @@ function App() {
         {showSettings ?
           <Settings 
             closeSettings={() => setShowSettings(false)}
-            openUpload={() => { 
-              setShowSettings(false); 
-              setShowUpload(true);
-              currentSettings.showSettings = false
-              currentSettings.showUpload = true
-            }}
+            openUpload={openUpload}
             defaultSettings={defaultSettings} 
             currentSettings={currentSettings}
             settingsCallback={settingsCallback}
@@ -260,14 +262,8 @@ function App() {
     frontendSettings.django_login ?
     <div className='flex-1 flex flex-col min-h-0 overflow-hidden bg-gray-200 dark:bg-neutral-800'>
       <TopNav 
-        setShowUpload={()=>{
-          setShowUpload(true)
-          currentSettings.showUpload = true
-        }}
-        setShowSettings={()=>{
-          setShowSettings(true)
-          currentSettings.showSettings = true
-        }} 
+        setShowUpload={openUpload}
+        setShowSettings={openSettings}
         setShowChatHistory={setShowChatHistory} 
         setPlotButton={setShowPlotButton}
         showPopupLogin={frontendSettings.django_login}
@@ -277,14 +273,8 @@ function App() {
       />
       {showUpload ?
         <UploadMenu
-          closeUpload={() => {
-            setShowUpload(false)
-            currentSettings.showUpload = false
-          }}
-          openSettings={() => {
-            setShowSettings(true)
-            currentSettings.showSettings = true
-          }}
+          closeUpload={() => setShowUpload(false)}
+          openSettings={openSettings}
           currentSettings={currentSettings}
           settingsCallback={settingsCallback}
           user={user}
@@ -293,11 +283,8 @@ function App() {
       }
       {showSettings ?
         <Settings 
-          closeSettings={() => {
-            setShowSettings(false)
-            currentSettings.showSettings = false
-          }}
-          openUpload={() => { setShowSettings(false); setShowUpload(true); }}
+          closeSettings={() => setShowSettings(false)}
+          openUpload={openUpload}
           defaultSettings={defaultSettings} 
           currentSettings={currentSettings}
           settingsCallback={settingsCallback}
@@ -343,8 +330,8 @@ function App() {
     :
     <div className='flex-1 flex flex-col min-h-0 overflow-hidden bg-gray-200 dark:bg-neutral-800'>
       <TopNav 
-        setShowUpload={setShowUpload}
-        setShowSettings={setShowSettings} 
+        setShowUpload={openUpload}
+        setShowSettings={openSettings}
         setPlotButton={setShowPlotButton} 
         setShowChatHistory={setShowChatHistory} 
         showLoginButton={frontendSettings.azure_login}
@@ -354,7 +341,7 @@ function App() {
       {showUpload ?
         <UploadMenu
           closeUpload={() => setShowUpload(false)}
-          openSettings={() => setShowSettings(true)}
+          openSettings={openSettings}
           currentSettings={currentSettings}
           settingsCallback={settingsCallback}
           user={user}
@@ -364,7 +351,7 @@ function App() {
       {showSettings ?
         <Settings 
           closeSettings={() => setShowSettings(false)}
-          openUpload={() => { setShowSettings(false); setShowUpload(true); }}
+          openUpload={openUpload}
           defaultSettings={defaultSettings} 
           currentSettings={currentSettings}
           settingsCallback={settingsCallback}

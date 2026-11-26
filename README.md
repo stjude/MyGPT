@@ -31,7 +31,14 @@
 			</tr>
 			<tr>
 				<th scope="row" align="left">Citation</th>
-				<td><a href="https://doi.org/10.5281/zenodo.22165249"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.22165249.svg" alt="DOI"></a></td>
+				<td>
+					<a href="https://doi.org/10.1038/s41467-026-78509-6"><img src="https://img.shields.io/badge/DOI-10.1038%2Fs41467--026--78509--6-blue" alt="Paper DOI: 10.1038/s41467-026-78509-6"></a>
+					<a href="https://doi.org/10.5281/zenodo.22165249"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.22165249.svg" alt="Zenodo DOI: 10.5281/zenodo.22165249"></a>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row" align="left">License</th>
+				<td><a href="./LICENSE.txt"><img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="GPL-3.0 License"></a></td>
 			</tr>
 		</tbody>
 	</table>
@@ -46,7 +53,7 @@
 
 ChatGPT has revolutionized creative occupations, but tasks requiring factual backing suffer from generalized models and limitations such as hallucinations and inconsistency. Here, we present MyGPT — an open-source Large Language Model (LLM) pipeline to ask questions for content from a curated list of publications or video/audio lectures. MyGPT minimizes hallucination by providing a context for the question and generates accurate answers with source citing. MyGPT can run on personal devices or cloud infrastructures and can help with complex tasks such as literature review and learning. 
 
-**Research article:** The MyGPT article is available in early access in *Nature Communications*. Read the article via DOI [10.1038/s41467-026-78509-6](https://doi.org/10.1038/s41467-026-78509-6). See [Citation](#citation) for citation details.
+**Research article:** The MyGPT article is published in *Nature Communications*, volume 17, article 11939 (2026). Read the article via DOI [10.1038/s41467-026-78509-6](https://doi.org/10.1038/s41467-026-78509-6). See [Citation](#citation) for citation details.
 
 ## Pipeline
 
@@ -151,15 +158,19 @@ Here is an example of the user interface with question, answer, and source citin
 
 <img src='./images/MyGPT_UI.png' width='800px' alt='MyGPT user interface' style='background-color: white; padding: 10px;'>
 
+## Learn MyGPT
+
+Explore the [MyGPT workshop](https://github.com/stjude-c3d/MyGPT-workshop) for learning materials and hands-on guidance.
+
 ## FAQs
 
 Check out the [FAQs](./FAQs.md) for common questions and answers.
 
 ## Citation
 
-The research paper describing MyGPT is available in **early access** in *Nature Communications*:
+The research paper describing MyGPT is published in *Nature Communications*:
 
-> Patel J, Downing J, Ferguson H, You T, Malinverni D, Mathew D A S, Chen I, Sluter M, Moorefield B, Parej K, Ragavan M, Morris C, Keerthi D, Becerra Armada D, Meszaros B, Trivedi V, Alam S, Woodard A, Alford D, Pathak S, Li C, Umeton R, Rodriguez-Galindo C, Lam CG, Gottschalk CG, Kalodimos CG, Babu MM. Democratizing reliable knowledge-seeking with MyGPT: A Privacy-First, Open-Source Retrieval-Augmented Generation Platform. *Nature Communications*. 2026. DOI: [10.1038/s41467-026-78509-6](https://doi.org/10.1038/s41467-026-78509-6).
+> Patel J, Downing J, Ferguson H, You T, Malinverni D, Mathew D A S, Chen I, Sluter M, Moorefield B, Parej K, Ragavan M, Morris C, Keerthi D, Becerra Armada D, Meszaros B, Trivedi V, Alam S, Woodard A, Alford D, Pathak S, Li C, Umeton R, Rodriguez-Galindo C, Lam CG, Gottschalk CG, Kalodimos CG, Babu MM. Democratizing reliable knowledge-seeking with MyGPT: A Privacy-First, Open-Source Retrieval-Augmented Generation Platform. *Nature Communications*. 2026;17:11939. DOI: [10.1038/s41467-026-78509-6](https://doi.org/10.1038/s41467-026-78509-6).
 
 In text, cite the paper as **Patel et al. (2026)** or **(Patel et al., 2026)**.
 
@@ -171,9 +182,10 @@ BibTeX:
 	title   = {Democratizing reliable knowledge-seeking with MyGPT: A Privacy-First, Open-Source Retrieval-Augmented Generation Platform},
 	journal = {Nature Communications},
 	year    = {2026},
+	volume  = {17},
+	pages   = {11939},
 	doi     = {10.1038/s41467-026-78509-6},
 	url     = {https://doi.org/10.1038/s41467-026-78509-6},
-	note    = {Early Access},
 	archive = {10.5281/zenodo.22165249},
 }
 ```
