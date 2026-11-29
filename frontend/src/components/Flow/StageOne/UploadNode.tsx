@@ -99,7 +99,7 @@ const UploadNode = ({ data }: any) => {
         width: 140,
         flexShrink: 0,
         whiteSpace: 'nowrap',
-        color: '#2a4759',
+        color: 'var(--flow-text)',
     };
 
     const rowStyle: React.CSSProperties = {
@@ -114,19 +114,21 @@ const UploadNode = ({ data }: any) => {
         minWidth: 0,
         padding: '6px 8px',
         fontSize: 13,
-        border: '1px solid #ccc',
+        border: '1px solid var(--flow-border)',
         borderRadius: 6,
         height: 30,
         boxSizing: 'border-box',
+        backgroundColor: 'var(--flow-input)',
+        color: 'var(--flow-text)',
     };
 
     return (
         <div
             style={{
                 width: 300,
-                border: '1px solid #ccc',
+                border: '1px solid var(--flow-border)',
                 borderRadius: 10,
-                background: '#fff',
+                background: 'var(--flow-surface)',
                 boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
                 overflow: 'hidden',
             }}
@@ -167,10 +169,10 @@ const UploadNode = ({ data }: any) => {
                     {data.formValidation && (
                         <div style={{ ...rowStyle, flexDirection: 'column', alignItems: 'flex-start', borderRadius: '4px', marginBottom: '8px' }}>
                             {uploadLibraryName === undefined || uploadLibraryName.trim() === '' ? (
-                                <div className="text-nav dark:text-nav-dark text-sm" style={{ background: '#ffcccc' }}>* Library name cannot be empty.</div>
+                                <div className="text-nav text-sm" style={{ background: '#ffcccc' }}>* Library name cannot be empty.</div>
                             ) : null}
                             {uploadDocs.filter((d: { file: null; title: string; })=> d.file !== null && d.title !== '').length === 0 ? (
-                                <div className="text-nav dark:text-nav-dark text-sm" style={{ background: '#ffcccc' }}>* Please select at least one document.</div>
+                                <div className="text-nav text-sm" style={{ background: '#ffcccc' }}>* Please select at least one document.</div>
                             ) : null}
                         </div>
                     )}
@@ -215,9 +217,10 @@ const UploadNode = ({ data }: any) => {
                                     padding: '4px 10px',
                                     fontSize: 12,
                                     height: 28,
-                                    border: '1px solid #ccc',
+                                    border: '1px solid var(--flow-border)',
                                     borderRadius: 5,
-                                    background: '#f5f5f5',
+                                    background: 'var(--flow-button)',
+                                    color: 'var(--flow-button-text)',
                                     cursor: 'pointer',
                                 }}
                             >
@@ -227,7 +230,7 @@ const UploadNode = ({ data }: any) => {
                             <div
                                 style={{
                                     fontSize: 11,
-                                    color: '#666',
+                                    color: 'var(--flow-muted)',
                                     marginTop: 4,
                                     lineHeight: '14px',
                                     wordBreak: 'break-word',

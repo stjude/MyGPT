@@ -1,0 +1,21 @@
+.flow-theme {
+  --flow-surface: #fff;
+  --flow-text: #2a4759;
+  --flow-border: #ccc;
+  --flow-input: #fff;
+  --flow-edge: #333;
+  --flow-muted: #666;
+  --flow-button: #f5f5f5;
+  --flow-button-text: #000;
+}
+
+.dark .flow-theme {
+  --flow-surface: #01212b;
+  --flow-text: #e2e8f0;
+  --flow-border: #64748b;
+  --flow-input: #334155;
+  --flow-edge: #c3c8cf;
+  --flow-muted: #c3c8cf;
+  --flow-button: #334155;
+  --flow-button-text: #e2e8f0;
+}

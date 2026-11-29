@@ -58,7 +58,7 @@ const EmbeddingModelNode = ({ data }: any) => {
         width: 120,
         flexShrink: 0,
         whiteSpace: 'nowrap',
-        color: '#2a4759',
+        color: 'var(--flow-text)',
     };
 
     const rowStyle: React.CSSProperties = {
@@ -72,15 +72,16 @@ const EmbeddingModelNode = ({ data }: any) => {
         flex: 1,
         padding: '6px 8px',
         fontSize: 13,
-        border: '1px solid #ccc',
+        border: '1px solid var(--flow-border)',
         borderRadius: 6,
         height: 30,
         boxSizing: 'border-box',
-        backgroundColor: '#fff',
+        backgroundColor: 'var(--flow-input)',
+        color: 'var(--flow-text)',
     };
 
     return (
-        <div style={{ width: 400, border: '1px solid #ccc', borderRadius: 10, background: '#fff', overflow: 'hidden' }}>
+        <div style={{ width: 400, border: '1px solid var(--flow-border)', borderRadius: 10, background: 'var(--flow-surface)', overflow: 'hidden' }}>
             {/* HEADER */}
             <div
                 style={{

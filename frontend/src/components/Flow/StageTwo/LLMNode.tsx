@@ -75,7 +75,7 @@ const LLMNode = ({ data }: any) => {
         width: 100,
         flexShrink: 0,
         whiteSpace: 'nowrap',
-        color: '#2a4759',
+        color: 'var(--flow-text)',
     };
 
     const rowStyle: React.CSSProperties = {
@@ -89,20 +89,21 @@ const LLMNode = ({ data }: any) => {
         flex: 1,
         padding: '6px 8px',
         fontSize: 13,
-        border: '1px solid #ccc',
+        border: '1px solid var(--flow-border)',
         borderRadius: 6,
         height: 30,
         boxSizing: 'border-box',
-        backgroundColor: '#fff',
+        backgroundColor: 'var(--flow-input)',
+        color: 'var(--flow-text)',
     };
 
     return (
         <div
             style={{
                 width: 330,
-                border: '1px solid #ccc',
+                border: '1px solid var(--flow-border)',
                 borderRadius: 10,
-                background: '#fff',
+                background: 'var(--flow-surface)',
                 boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
                 overflow: 'hidden',
             }}

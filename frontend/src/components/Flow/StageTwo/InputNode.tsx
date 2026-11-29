@@ -6,14 +6,14 @@ const InputNode = ({ data }: any) => {
       style={{
         width: 110,
         padding: '10px 14px',
-        border: '1px solid #ccc',
+        border: '1px solid var(--flow-border)',
         borderRadius: 10,
-        background: '#fff',
+        background: 'var(--flow-surface)',
         boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
         textAlign: 'center',
         fontSize: 14,
         fontWeight: 600,
-        color: '#2a4759',
+        color: 'var(--flow-text)',
       }}
     >
       {data.title}

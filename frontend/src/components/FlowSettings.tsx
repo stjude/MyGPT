@@ -13,6 +13,7 @@ import {
     Controls
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import './Flow/flow-theme.css';
 // import { UploadNode, ChunkingNode, EmbeddingModelNode, BM25Node, RerankerNode } from './Flow/StageOne';
 import { InputNode, OutputNode, LLMNode, PromptNode, RelevanceScoreNode, SaveNode } from './Flow/StageTwo';
 import { ReactNode } from 'react';
@@ -103,11 +104,10 @@ const initialEdges = [
         animated: false,
         markerEnd: {
             type: MarkerType.ArrowClosed,
-            color: '#333',
             width: 20,
             height: 20,
         },
-        style: { stroke: '#333', strokeWidth: 1.5 }
+        style: { stroke: 'var(--flow-edge)', strokeWidth: 1.5 }
     },
     {
         id: 'llm-to-prompt',
@@ -117,11 +117,10 @@ const initialEdges = [
         animated: false,
         markerEnd: {
             type: MarkerType.ArrowClosed,
-            color: '#333',
             width: 20,
             height: 20,
         },
-        style: { stroke: '#333', strokeWidth: 1.5 }
+        style: { stroke: 'var(--flow-edge)', strokeWidth: 1.5 }
     },
     {
         id: 'prompt-to-relevance',
@@ -131,11 +130,10 @@ const initialEdges = [
         animated: false,
         markerEnd: {
             type: MarkerType.ArrowClosed,
-            color: '#333',
             width: 20,
             height: 20,
         },
-        style: { stroke: '#333', strokeWidth: 1.5 }
+        style: { stroke: 'var(--flow-edge)', strokeWidth: 1.5 }
     },
     {
         id: 'relevance-to-output',
@@ -145,11 +143,10 @@ const initialEdges = [
         animated: false,
         markerEnd: {
             type: MarkerType.ArrowClosed,
-            color: '#333',
             width: 20,
             height: 20,
         },
-        style: { stroke: '#333', strokeWidth: 1.5 }
+        style: { stroke: 'var(--flow-edge)', strokeWidth: 1.5 }
     },
     
 ];
@@ -407,8 +404,8 @@ const FlowSettings = (props: {
     };
 
     return (
-        <div style={{ width: '100%', height: '95%' }}>
-            <div className='flex items-center gap-3 mb-2'>
+        <div className='flow-theme flex h-full min-h-0 w-full flex-col'>
+            <div className='flex shrink-0 items-center gap-3 mb-2'>
                 <label className='text-nav dark:text-nav-dark text-sm font-semibold'>Library</label>
                 <select
                     className='text-sm rounded-md p-1 dark:text-white dark:bg-gray-500'
@@ -426,11 +423,11 @@ const FlowSettings = (props: {
             </div>
             {statusMessage &&
                 <div className='flex justify-start'>
-                    <div className='text-nav dark:text-nav-dark p-1 text-sm bg-green-200 rounded-md flex items-center gap-2'>
+                    <div className='text-nav p-1 text-sm bg-green-200 rounded-md flex items-center gap-2'>
                         <span>{statusMessage}</span>
                         <button
                             type='button'
-                            className='px-1 text-nav dark:text-nav-dark font-semibold'
+                            className='px-1 text-nav font-semibold'
                             onClick={() => setStatusMessage(null)}
                         >
                             x
@@ -438,21 +435,23 @@ const FlowSettings = (props: {
                     </div>
                 </div> 
             }
-            <ReactFlow
-                key={flowRenderKey}
-                nodes={nodes}
-                edges={edges}
-                nodeTypes={nodeTypes}
-                onNodesChange={onNodesChange}
-                onEdgesChange={onEdgesChange}
-                onConnect={onConnect}
-                onNodeClick={onNodeClick}
-                // fitView
-                defaultViewport={{ x: 0, y: 0, zoom: 0.7 }}
-            // fitViewOptions={{ padding: 0.2 }}
-            >
-                <Controls showFitView={false} showInteractive={false} position='bottom-left' />
-            </ReactFlow>
+            <div className='min-h-0 flex-1'>
+                <ReactFlow
+                    key={flowRenderKey}
+                    nodes={nodes}
+                    edges={edges}
+                    nodeTypes={nodeTypes}
+                    onNodesChange={onNodesChange}
+                    onEdgesChange={onEdgesChange}
+                    onConnect={onConnect}
+                    onNodeClick={onNodeClick}
+                    colorMode={props.currentSettings?.darkMode ? 'dark' : 'light'}
+                    defaultMarkerColor='var(--flow-edge)'
+                    defaultViewport={{ x: props.currentSettings?.darkMode ? 24 : 0, y: props.currentSettings?.darkMode ? 24 : 0, zoom: 0.7 }}
+                >
+                    <Controls showFitView={false} showInteractive={false} position='bottom-left' />
+                </ReactFlow>
+            </div>
         </div>
     );
 }
