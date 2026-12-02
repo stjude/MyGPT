@@ -2,6 +2,7 @@ cff-version: 1.2.0
 message: "If you use MyGPT, please cite the research article in preferred-citation."
 title: MyGPT
 type: software
+version: 1.2.1
 url: https://github.com/stjude/MyGPT
 authors:
   - family-names: Patel

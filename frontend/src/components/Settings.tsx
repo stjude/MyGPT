@@ -93,6 +93,7 @@ const Settings = (props: {
 							'details_open': false,
 							'chunking_method': data.filter((d: any) => d.dataset_name === dataset)[0].chunking_method,
 							'use_bm25': data.filter((d: any) => d.dataset_name === dataset)[0].use_bm25,
+							'reranker': data.filter((d: any) => d.dataset_name === dataset)[0].reranker,
 							'chunksize': data.filter((d: any) => d.dataset_name === dataset)[0].chunksize,
 							'overlap': data.filter((d: any) => d.dataset_name === dataset)[0].overlap,
 							'distance_function': data.filter((d: any) => d.dataset_name === dataset)[0].distance_function,
@@ -401,6 +402,9 @@ const Settings = (props: {
 																	</div>
 																	<div className='text-nav dark:text-nav-dark text-sm'>
 																		<b>BM25:</b> {dataset.use_bm25 ? 'Yes' : 'No'}
+																	</div>
+																	<div className='text-nav dark:text-nav-dark text-sm'>
+																		<b>Reranker:</b> {dataset.reranker}
 																	</div>
 																</div> : <></>
 															}
@@ -752,6 +756,9 @@ const Settings = (props: {
 																	</div>
 																	<div className='text-nav dark:text-nav-dark text-sm'>
 																		<b>BM25:</b> {dataset.use_bm25 ? 'Yes' : 'No'}
+																	</div>
+																	<div className='text-nav dark:text-nav-dark text-sm'>
+																		<b>Reranker:</b> {dataset.reranker}
 																	</div>
 																</div> : <></>
 															}

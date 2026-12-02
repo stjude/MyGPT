@@ -42,7 +42,7 @@ Because MyGPT runs 100% locally on your machine with no external cloud API depen
 
 ## 💿 Installing MyGPT Desktop App
 
-1. Download **`MyGPT-1.2.0-arm64.dmg`** (Apple Silicon M1/M2/M3/M4) or **`MyGPT-1.2.0.dmg`** (Intel Macs) from [GitHub Releases](https://github.com/stjude/MyGPT/releases). Version 1.2.0 downloads become available after the release assets are published.
+1. Download **`MyGPT-1.2.1-arm64.dmg`** (Apple Silicon M1/M2/M3/M4) or **`MyGPT-1.2.1.dmg`** (Intel Macs) from [GitHub Releases](https://github.com/stjude/MyGPT/releases). Version 1.2.1 downloads become available after the release assets are published.
 2. Double-click the downloaded `.dmg` file to open the installer disk image.
 3. Drag the **MyGPT** app icon into your **Applications** folder.
 4. Eject the disk image.

@@ -532,6 +532,9 @@ const FlowUpload = (props: {
 
     const onNodeClick = (event: React.MouseEvent, node: FlowNode) => {
         if (node.type === 'uploadButtonNode') {
+            setShowSuccess(false)
+            setShowError(false)
+            setShowErrorMessage('')
             if (props.currentSettings.libraryName) {
                 setFormValidation(true)
                 uploadLibrary()
@@ -615,6 +618,9 @@ const FlowUpload = (props: {
                                         } else if (update.type === 'done') {
                                             setUploadProgress(100)
                                             setUploadStage('completed')
+                                            setFormValidation(false)
+                                            setShowError(false)
+                                            setShowErrorMessage('')
                                             // Clear localStorage and form data
                                             localStorage.removeItem('upUploadNodeState')
                                             const emptyDocs = Array.from(Array(40).keys()).map(() => ({ title: '', file: null }))

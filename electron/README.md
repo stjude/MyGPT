@@ -17,7 +17,7 @@ On company-managed Macs, IT policies may prevent first-launch overrides or insta
 
 ## Download Desktop Apps
 
-The following installers are available in [GitHub Release v1.1.0](https://github.com/stjude/MyGPT/releases/tag/v1.1.0):
+The current source version is **v1.2.1**. Its installers become available after the release assets are published. The previously published installers remain available in [GitHub Release v1.1.0](https://github.com/stjude/MyGPT/releases/tag/v1.1.0):
 
 | Platform | Architecture | Download |
 | --- | --- | --- |
@@ -96,24 +96,24 @@ npm run dist:linux   # Linux AppImage & Debian package (.deb)
 ```
 
 The output installers will be placed in `electron/release/`:
-* `MyGPT-1.1.0-arm64.dmg` (for Apple Silicon M1/M2/M3/M4)
-* `MyGPT-1.1.0.dmg` (for Intel Macs)
+* `MyGPT-1.2.1-arm64.dmg` (for Apple Silicon M1/M2/M3/M4)
+* `MyGPT-1.2.1.dmg` (for Intel Macs)
 
 ### Publishing Desktop Downloads
 
 Keep installers out of Git; `electron/release/` is ignored. Distribute them as assets on [GitHub Releases](https://github.com/stjude/MyGPT/releases).
 
-1. Commit the 1.2.0 source changes and push them before creating the release tag. Keep the existing `v1.1.0` release unchanged.
-2. Rebuild the macOS installers with `npm run dist:mac` from `electron/`. Do not rename old 1.2.0 installers: the packaged app must contain version 1.1.0.
-3. On GitHub, choose **Releases > Draft a new release**, create tag `v1.2.0` on the release commit, and title the release `MyGPT Desktop 1.2.0`.
+1. Commit the 1.2.1 source changes and push them before creating the release tag. Keep existing releases unchanged.
+2. Rebuild the macOS installers with `npm run dist:mac` from `electron/`. Do not rename old installers: the packaged app must contain version 1.2.1.
+3. On GitHub, choose **Releases > Draft a new release**, create tag `v1.2.1` on the release commit, and title the release `MyGPT Desktop 1.2.1`.
 4. Drag the new DMGs into the release's **Attach binaries** area. Wait for uploads to finish, then publish. To attach files after publishing, open the release, choose **Edit**, upload the files, and save.
 
 Alternatively, after creating the release, upload from the repository root with GitHub CLI:
 
 ```bash
-gh release upload v1.2.0 \
-   electron/release/MyGPT-1.1.0-arm64.dmg \
-   electron/release/MyGPT-1.2.0.dmg \
+gh release upload v1.2.1 \
+   electron/release/MyGPT-1.2.1-arm64.dmg \
+   electron/release/MyGPT-1.2.1.dmg \
    --repo stjude/MyGPT
 ```
 
