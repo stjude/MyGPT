@@ -127,12 +127,24 @@ docker login ghcr.io
 	cp .env_frontend.example .env_frontend
 	```
 
+	Before starting containers, open `.env_backend` in a text editor and follow [Configure backend secrets](../../backend/README.md#configure-backend-secrets) to generate `SECRET_KEY` locally and create `HUGGINGFACE_API_KEY`.
+
+	If Ollama is running on this Mac, no change is needed: `.env_frontend` uses `VITE_OLLAMA_API=http://localhost:11434/`. If Ollama is running on another server, edit `.env_frontend` before starting the containers and set `VITE_OLLAMA_API` to the Ollama URL reachable from the browser, for example `http://<ollama-host>:11434/`. Do not use `localhost` for a remote Ollama server.
+
 	Then run the containers:
 
 	```
 	cd installation/macOS/prebuilt_images
 	bash run_docker.sh
 	```
+
+	If an existing backend container reports `chroma: unrecognized subcommand 'bash'`, update the installation files to include the corrected Compose configuration, then recreate the backend from `installation/macOS/prebuilt_images`:
+
+	```
+	docker compose up -d --force-recreate backend
+	```
+
+	The Compose fix works with the existing prebuilt image; no image rebuild is required.
 
 	This script should take around 5-10 minutes to run.
 	While above script is running, it will open several pages in your default browser. 
@@ -169,7 +181,7 @@ docker login ghcr.io
 	bash installation/macOS/build_images/build_docker.sh
 	```
 
-	Before starting containers, replace all placeholders in `.env_backend` and review the public settings in `.env_frontend`.
+	Before starting containers, replace all placeholders in `.env_backend` using [Configure backend secrets](../../backend/README.md#configure-backend-secrets), and review the public settings in `.env_frontend`. If Ollama is running on this Mac, keep `VITE_OLLAMA_API=http://localhost:11434/`; if it is running on another server, set `VITE_OLLAMA_API` to the Ollama URL reachable from the browser, such as `http://<ollama-host>:11434/`.
 
 3. **Run docker containers**
 

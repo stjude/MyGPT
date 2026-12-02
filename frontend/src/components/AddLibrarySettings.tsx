@@ -1,7 +1,11 @@
 import { useState, useEffect, useRef } from 'react'
 import { QuestionMarkCircleIcon } from '@heroicons/react/24/outline'
 import { DropdownOptions } from './DropDownMenu'
-import defaultSettings from '../utils/DefaultState'
+import defaultSettings, { getEmbeddingModels } from '../utils/DefaultState'
+
+type UploadDocument = { title: string; file: File | null }
+
+const emptyUploadDocs: UploadDocument[] = Array.from({ length: 40 }, () => ({ title: '', file: null }))
 
 const AddLibrarySettings = (props: {
 	currentSettings: any,
@@ -10,21 +14,26 @@ const AddLibrarySettings = (props: {
 	djangoLogin?: any
 }) => {
 	const stateKey = 'upUploadNodeState';
-	const emptyUploadDocs:any = Array.from(Array(40).keys()).map((x: any) => { return { title: '', file: null } })
 	const safeCurrentSettings = props.currentSettings || {}
+	const embeddingModels = getEmbeddingModels(safeCurrentSettings)
 	const getInitialUploadNodeData = () => {
-		if (safeCurrentSettings.libraryName || safeCurrentSettings.docs || safeCurrentSettings.languageOfDocs) {
-			           return {
-                libraryName: safeCurrentSettings.libraryName || '',
+		if (typeof safeCurrentSettings.libraryName === 'string' || Array.isArray(safeCurrentSettings.docs) || safeCurrentSettings.languageOfDocs) {
+			return {
+                libraryName: safeCurrentSettings.libraryName ?? '',
                 docs: safeCurrentSettings.docs || emptyUploadDocs,
-                languageOfDocs: safeCurrentSettings.DatasetLanguage || 'English',
+                languageOfDocs: safeCurrentSettings.languageOfDocs || 'English',
             }
 		}
 
 		try {
 			const saved = localStorage.getItem(stateKey)
 			if (saved) {
-				return JSON.parse(saved)
+				const parsed = JSON.parse(saved)
+				return {
+					libraryName: typeof parsed?.libraryName === 'string' ? parsed.libraryName : '',
+					docs: emptyUploadDocs,
+					languageOfDocs: typeof parsed?.languageOfDocs === 'string' ? parsed.languageOfDocs : 'English',
+				}
 			}
 		} catch (error) {
 			console.error('Failed to parse uploadNodeData from localStorage:', error)
@@ -37,7 +46,7 @@ const AddLibrarySettings = (props: {
         }
     }
 
-	const initialData = getInitialUploadNodeData()
+	const [initialData] = useState(getInitialUploadNodeData)
 	const [apiKey, setApiKey] = useState('')
 	const [showAPIHelp, setShowAPIHelp] = useState(false)
 	const [libraryId, setLibraryId] = useState('')
@@ -56,30 +65,14 @@ const AddLibrarySettings = (props: {
 
 	const [UploadLibraryName, setUploadLibraryName] = useState(initialData.libraryName)
 	const [uploadDocCount, setUploadDocCount] = useState(5)
-	const [uploadDocs, setUploadDocs] = useState(initialData.docs)
+	const [uploadDocs, setUploadDocs] = useState<UploadDocument[]>(initialData.docs)
 	const [uploadLibrary, setUploadLibrary] = useState(false)
 	const [uploadProgress, setUploadProgress] = useState(0)
 	const [uploadStage, setUploadStage] = useState('')
 	const [uploadProgressMessage, setUploadProgressMessage] = useState('')
 	const [uploadSettingsMode, setUploadSettingsMode] = useState('Default settings')
 
-	const safeClone = (obj: any) => {
-		if (!obj) return {}
-		try {
-			return JSON.parse(JSON.stringify(obj))
-		} catch {
-			const stripped: any = {}
-			for (const key of Object.keys(obj)) {
-				try {
-					stripped[key] = JSON.parse(JSON.stringify(obj[key]))
-				} catch {
-					stripped[key] = obj[key]
-				}
-			}
-			return stripped
-		}
-	}
-	const currentSettings = safeClone(props.currentSettings || defaultSettings)
+	const currentSettings = props.currentSettings || defaultSettings
 
 	const [videoLibraryName, setVideoLibraryName] = useState('')
 	const [videoLibrary, setVideoLibrary] = useState(false)
@@ -95,40 +88,8 @@ const AddLibrarySettings = (props: {
 	const [distanceFn, setDistanceFn] = useState('l2')
 	const [languageOfDocs, setLanguageOfDocs] = useState(initialData.languageOfDocs || 'English')
 	const uploadFileInputRef = useRef<HTMLInputElement | null>(null)
-	const [hasStoredLibraryData, setHasStoredLibraryData] = useState(false)
-	const selectedUploadDocsCount = (uploadDocs || []).filter((doc:any) => {
-		const hasFile = doc?.file !== null && doc?.file !== undefined
-		const hasTitle = typeof doc?.title === 'string' && doc.title.trim() !== ''
-		return hasFile || hasTitle
-	}).length
-
-	const hasMeaningfulLibraryData = (state: any) => {
-		const savedLibraryName = typeof state?.libraryName === 'string' ? state.libraryName.trim() : ''
-		const savedDocs = Array.isArray(state?.docs) ? state.docs : []
-		const savedDocsCount = savedDocs.filter((doc:any) => {
-			const hasFile = doc?.file !== null && doc?.file !== undefined
-			const hasTitle = typeof doc?.title === 'string' && doc.title.trim() !== ''
-			return hasFile || hasTitle
-		}).length
-
-		return savedLibraryName.length > 0 || savedDocsCount > 0
-	}
-
-	const refreshStoredLibraryDataState = () => {
-		try {
-			const saved = localStorage.getItem(stateKey)
-			if (!saved) {
-				setHasStoredLibraryData(false)
-				return
-			}
-
-			const parsed = JSON.parse(saved)
-			setHasStoredLibraryData(hasMeaningfulLibraryData(parsed))
-		} catch (error) {
-			console.error('Failed to read uploadNodeData from localStorage:', error)
-			setHasStoredLibraryData(false)
-		}
-	}
+	const selectedUploadDocsCount = uploadDocs.filter(doc => doc.file instanceof File).length
+	const hasStoredLibraryData = UploadLibraryName.trim().length > 0 || selectedUploadDocsCount > 0
 
 	const clearUploadLibraryForm = () => {
 		try {
@@ -146,7 +107,6 @@ const AddLibrarySettings = (props: {
 		setLanguageOfDocs('English')
 		setShowError(false)
 		setErrorMessage('')
-		setHasStoredLibraryData(false)
 
 		props.settingsCallback({
 			...currentSettings,
@@ -155,11 +115,6 @@ const AddLibrarySettings = (props: {
 			languageOfDocs: 'English',
 		})
 	}
-
-	useEffect(() => {
-		refreshStoredLibraryDataState()
-	// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [])
 
 	useEffect(() => {
 		// Only sync from props if not currently processing an upload
@@ -185,19 +140,22 @@ const AddLibrarySettings = (props: {
 
 	useEffect(() => {
 		try {
-			localStorage.setItem(
-				stateKey,
-				JSON.stringify({
-					libraryName: UploadLibraryName,
-					docs: uploadDocs,
-					languageOfDocs: languageOfDocs,
-				})
-			)
+			if (UploadLibraryName || languageOfDocs !== 'English') {
+				// File objects stay in React state; JSON cannot preserve their contents.
+				localStorage.setItem(
+					stateKey,
+					JSON.stringify({
+						libraryName: UploadLibraryName,
+						docs: [],
+						languageOfDocs: languageOfDocs,
+					})
+				)
+			} else {
+				localStorage.removeItem(stateKey)
+			}
 		} catch (error) {
 			console.error('Failed to save uploadNodeData to localStorage:', error)
 		}
-
-		setHasStoredLibraryData(UploadLibraryName.trim().length > 0 || selectedUploadDocsCount > 0)
 
 		props.settingsCallback({
 			...currentSettings,
@@ -573,7 +531,7 @@ const AddLibrarySettings = (props: {
 						<div className='text-nav dark:text-nav-dark w-48 p-1'>Embedding Model*</div>
 						<DropdownOptions
 							width={'280px'}
-							optionsList={props.currentSettings?.embedding_models || defaultSettings.embedding_models}
+							optionsList={embeddingModels}
 							defaultOption={currentSettings.selectedEmbeddingModel}
 							dropDownCallback={(option:string)=>{
 								props.settingsCallback({...currentSettings, selectedEmbeddingModel: option})
@@ -730,7 +688,7 @@ const AddLibrarySettings = (props: {
 								onChange={(e) => {
 									const files = e.target.files
 									if (files){
-										const docs = Array.from(files).map((file:any) => {return {title: file.name.split('.pdf')[0], file: file}})
+										const docs = Array.from(files).map(file => ({title: file.name.split('.pdf')[0], file}))
 										setUploadDocs(docs)
 									}
 								}}
@@ -780,7 +738,7 @@ const AddLibrarySettings = (props: {
 								<div className='text-nav dark:text-nav-dark p-1 w-48'>Embedding model</div>
 								<DropdownOptions
 									width={'270px'}
-									optionsList={props.currentSettings?.embedding_models || defaultSettings.embedding_models}
+									optionsList={embeddingModels}
 									defaultOption={currentSettings.selectedEmbeddingModel}
 									dropDownCallback={(option:string)=>{
 										props.settingsCallback({...currentSettings, selectedEmbeddingModel: option})
@@ -961,8 +919,8 @@ const AddLibrarySettings = (props: {
 						<div className='text-nav dark:text-nav-dark p-1 w-48'>Embedding Model</div>
 						<DropdownOptions
 							width={'280px'}
-							optionsList={props.currentSettings.embedding_models}
-							defaultOption={currentSettings.sentence_transformer}
+							optionsList={embeddingModels}
+							defaultOption={currentSettings.selectedEmbeddingModel}
 							dropDownCallback={(option:string)=>{
 								props.settingsCallback({...currentSettings, selectedEmbeddingModel: option})
 							}}

@@ -1,6 +1,7 @@
 from django.core.files.base import File
 from django.http import StreamingHttpResponse, FileResponse, Http404
 from django.conf import settings
+from django.db import transaction
 from django.utils._os import safe_join
 from rest_framework.response import Response
 from rest_framework.decorators import api_view, permission_classes
@@ -22,8 +23,10 @@ import json
 import re
 import queue
 import threading
+import httpx
 from ollama import Client as OllamaClient, ListResponse
 from django.contrib.auth.models import User
+from .openai_client import OpenAIResponsesClient, OpenAIResponseError, is_openai_model
 
 
 logger = logging.getLogger(__name__)
@@ -231,7 +234,10 @@ def get_context(request):
             skip_highlight = json_request['skip_highlight']
         else:
             skip_highlight = False
-        model_type = Model.objects.get(model_name=model)
+        if is_openai_model(model):
+            model_type, _ = Model.objects.get_or_create(model_name=model, defaults={'model_size': '0'})
+        else:
+            model_type = Model.objects.get(model_name=model)
         dataset_name = json_request['dataset']
         # document_title = json_request['document_title'] if 'document_title' in json_request else ''
         focused_document_titles = json_request['focused_document_titles'] if 'focused_document_titles' in json_request else []
@@ -419,7 +425,7 @@ def get_context(request):
         # calcuate relevance score based on semantic_score, keyword_score and rerank_score with weights determined by sensitivity analysis
         relevance_score_raw = round((semantic_score/100 * weight_a) + (keyword_score * weight_b) + (rerank_score * weight_c), 2)
         # normalize relevance score to be between 0 and 100 with min-max normalization using relevance_score_min and relevance_score_max
-        relevance_score = round(min_max_normalization([relevance_score_raw], relevance_score_max, relevance_score_min, False)[0] * 100, 0)
+        relevance_score = round(min_max_normalization([relevance_score_raw], relevance_score_max, relevance_score_min, False)[0] * 100, 0) if reranked_sources and not no_context else 0
 
         # reranked sources based on vector_score + bm25_score
         # reranked_sources = rerank_sources(combined_sources, question_text)
@@ -592,7 +598,7 @@ def get_question_details(request):
                 'semantic_score': answer.semantic_score,
                 'keyword_score': answer.keyword_score,
                 'rerank_score': answer.rerank_score,
-                'hallucination_index_by_equation': answer.hallucination_index_by_equation,
+                'hallucination_index_by_equation': max(0, min(100, answer.hallucination_index_by_equation)),
                 'hallucination_index_by_ml': answer.hallucination_index_by_ml,
                 'answer_no_context': answer.answer_no_context_text,
                 'rating': answer.rating,
@@ -618,6 +624,7 @@ def get_question_details(request):
             'question_type': question.question_type,
             'keywords': question.keywords,
             'llm': question.model_type.model_name,
+            'HI_by_equation': question.question_dataset.HI_by_equation,
             'answers': answers_json,
             'sources': sources_json
         }
@@ -688,7 +695,7 @@ def save_answer(request):
             # if source.bm25_score_raw != 0:
             #     bm25_contexts.append(source.context)
         
-        if not no_context:
+        if not no_context and sources:
             distances = get_answer_distance_by_context(answer_no_context_text, dataset_name, all_contexts, embedding_model)
 
             if distances is None or len(distances) == 0:
@@ -728,7 +735,7 @@ def save_answer(request):
             semantic_score = 0
 
         #  calculate answer relevance score
-        if use_default_ars and not no_context:
+        if use_default_ars and not no_context and sources:
             best_distance_a = 0
             worst_distance_a = 0
 
@@ -765,7 +772,7 @@ def save_answer(request):
 
         # get relevance score based on semantic_score, keyword_score and rerank_score with weights determined by sensitivity analysis
         relevance_score_raw = round((semantic_score/100 * weight_x) + (keyword_score/100 * weight_y) + (rerank_score/100 * weight_z), 2)
-        relevance_score = round(min_max_normalization([relevance_score_raw], relevance_score_max, relevance_score_min, False)[0] * 100, 0)
+        relevance_score = round(min_max_normalization([relevance_score_raw], relevance_score_max, relevance_score_min, False)[0] * 100, 0) if sources and not no_context else 0
         if relevance_score < 0:
             relevance_score = 0
         elif relevance_score > 100:
@@ -779,8 +786,8 @@ def save_answer(request):
         else:
             QRS_p = QRS_p_r
             ARS_q = ARS_q_r
-        maxHI = 0.8
-        minHI = 0.2
+        maxHI = 0.95
+        minHI = 0.05
 
         if(question_relevance_score == 0):
             hallucination_index_by_equation_raw = 1
@@ -791,6 +798,8 @@ def save_answer(request):
             answer_relevance_fraction = relevance_score / 100
             hallucination_index_by_equation_raw = 1 - ((QRS_p * question_relevance_fraction)/ (QRS_p + ARS_q)) - ((ARS_q * answer_relevance_fraction)/ (QRS_p + ARS_q))
             hallucination_index_by_equation = round((hallucination_index_by_equation_raw - minHI)/(maxHI - minHI) * 100, 0)
+
+        hallucination_index_by_equation = max(0, min(100, hallucination_index_by_equation))
 
         # create new sources array with vector_distances and vector_scores
         new_sources = []
@@ -838,7 +847,7 @@ def save_answer(request):
             keyword_score=keyword_score if keyword_score <= 100 else 100,
             rerank_score=rerank_score if rerank_score <= 100 else 100,
             relevance_score=relevance_score if question_relevance_score != 0 else 0, 
-            hallucination_index_by_equation=hallucination_index_by_equation if hallucination_index_by_equation < 100 else 100,
+            hallucination_index_by_equation=hallucination_index_by_equation,
             hallucination_index_by_ml=hallucination_index_by_ml if hallucination_index_by_ml < 100 else 100,
             ars_lower_range=best_distance_a,
             ars_upper_range=worst_distance_a,
@@ -851,20 +860,13 @@ def save_answer(request):
         # add embeddings to answer
         if not no_context:
             add_embeddings_to_qna(answer_text, 'answer', embedding_model)
-            hallucination_index_by_equation_final = 0
-            if hallucination_index_by_equation < 0:
-                hallucination_index_by_equation_final = 0
-            elif hallucination_index_by_equation > 100:
-                hallucination_index_by_equation_final = 100
-            else:
-                hallucination_index_by_equation_final = hallucination_index_by_equation
             return Response({
                 'saved':True, 
                 'mean_distance_a': mean_distance_a,
                 'relevance_score': relevance_score if question_relevance_score != 0 else 0,
                 'semantic_score': semantic_score,
                 'keyword_score': keyword_score,
-                'hallucination_index_by_equation': hallucination_index_by_equation_final,
+                'hallucination_index_by_equation': hallucination_index_by_equation,
                 'hallucination_index_by_ml': hallucination_index_by_ml,
                 'sources': new_sources_json,
             }, content_type="application/json")
@@ -1196,6 +1198,7 @@ def add_embedding_models(request):
             )
         return Response({'added':True}, content_type="application/json")
 
+@transaction.atomic
 def _register_embedding_model(model_name, model_size, model_source):
     _, created = EmbeddingModel.objects.get_or_create(
         model_name=model_name,
@@ -1222,6 +1225,7 @@ def get_frontend_settings(request):
         # get the latest settings
         frontend_settings = FrontEndSettings.objects.latest('saved_date_time')
         frontend_settings_obj = {
+            'model_provider': 'openai' if os.environ.get('OPENAI_API_KEY', '').strip() else 'ollama',
             'show_no_context_switch': frontend_settings.show_no_context_switch,
             'restriction_without_login': frontend_settings.restriction_without_login,
             'azure_login': frontend_settings.azure_login,
@@ -1229,6 +1233,17 @@ def get_frontend_settings(request):
             'disable_chat_without_login': frontend_settings.disable_chat_without_login
         }
         return Response({'settings':frontend_settings_obj})
+
+@api_view(['GET'])
+def get_openai_status(request):
+    if not os.environ.get('OPENAI_API_KEY', '').strip():
+        return Response({'online': False}, status=503)
+    try:
+        OpenAIResponsesClient().check_connection()
+        return Response({'online': True})
+    except (OpenAIResponseError, httpx.HTTPError):
+        logger.exception("Unable to reach OpenAI API")
+        return Response({'online': False}, status=503)
     
 @api_view(['GET'])
 def add_demo_dataset_api(request):
@@ -1532,8 +1547,8 @@ def ollama_generate(request):
             if not model or not re.match(r'^[a-zA-Z0-9_\-:.]+$', model):
                 return Response({'error': True, 'error_message': 'Invalid model name'}, content_type="application/json")
 
-            client = OllamaClient(
-                host = os.environ.get('OLLAMA_SERVER')
+            client = OpenAIResponsesClient() if is_openai_model(model) else OllamaClient(
+                host=os.environ.get('OLLAMA_SERVER')
             )
             
             # Non-streaming path: stream=False
@@ -1568,6 +1583,9 @@ def ollama_generate(request):
                         'response': response.get('response', ''),
                         'thinking': response.get('thinking', '')
                     }, content_type="application/json")
+                except OpenAIResponseError as error:
+                    logger.exception("OpenAI generate request failed")
+                    return Response({'error': True, 'error_message': str(error)}, status=502)
                 except Exception:
                     logger.exception("Ollama generate request failed")
                     return Response({'error': True, 'error_message': 'Model generation failed'}, status=500, content_type="application/json")
@@ -1609,6 +1627,9 @@ def ollama_generate(request):
                     
                     # Signal completion
                     yield json.dumps({'type': 'done', 'content': '', 'done': True}) + '\n'
+                except OpenAIResponseError as error:
+                    logger.exception("Streaming OpenAI generate request failed")
+                    yield json.dumps({'error': True, 'error_message': str(error), 'done': True}) + '\n'
                 except Exception:
                     logger.exception("Streaming Ollama generate request failed")
                     yield json.dumps({'error': True, 'error_message': 'Model generation failed', 'done': True}) + '\n'
@@ -1617,6 +1638,9 @@ def ollama_generate(request):
                 stream_response(),
                 content_type='application/x-ndjson'
             )
+        except OpenAIResponseError as error:
+            logger.exception("OpenAI generation configuration failed")
+            return Response({'error': True, 'error_message': str(error)}, status=400)
         except Exception:
             logger.exception("Invalid Ollama generate request")
             return Response({'error': True, 'error_message': 'Unable to process generation request'}, status=500, content_type="application/json")
@@ -1640,8 +1664,8 @@ def ollama_chat(request):
             if not model or not re.match(r'^[a-zA-Z0-9_\-:.]+$', model):
                 return Response({'error': True, 'error_message': 'Invalid model name'}, content_type="application/json")
 
-            client = OllamaClient(
-                host = os.environ.get('OLLAMA_SERVER')
+            client = OpenAIResponsesClient() if is_openai_model(model) else OllamaClient(
+                host=os.environ.get('OLLAMA_SERVER')
             )
 
             # save the question to the database with the model name and messages
@@ -1719,8 +1743,13 @@ def ollama_chat(request):
                         'thinking': response_thinking,
                         'tool_calls': tool_calls if tool_calls else [],
                     }
+                    if is_openai_model(model):
+                        return_response['openai_output'] = message.get('openai_output', [])
                     
                     return Response(return_response, content_type="application/json")
+                except OpenAIResponseError as error:
+                    logger.exception("OpenAI chat request failed")
+                    return Response({'error': True, 'error_message': str(error)}, status=502)
                 except Exception:
                     logger.exception("Ollama chat request failed")
                     return Response({'error': True, 'error_message': 'Model chat failed'}, status=500, content_type="application/json")
@@ -1751,6 +1780,9 @@ def ollama_chat(request):
                     
                     # Signal completion
                     yield json.dumps({'type': 'done', 'content': '', 'done': True}) + '\n'
+                except OpenAIResponseError as error:
+                    logger.exception("Streaming OpenAI chat request failed")
+                    yield json.dumps({'error': True, 'error_message': str(error), 'done': True}) + '\n'
                 except Exception:
                     logger.exception("Streaming Ollama chat request failed")
                     yield json.dumps({'error': True, 'error_message': 'Model chat failed', 'done': True}) + '\n'
@@ -1759,6 +1791,9 @@ def ollama_chat(request):
                 stream_response(),
                 content_type='application/x-ndjson'
             )
+        except OpenAIResponseError as error:
+            logger.exception("OpenAI chat configuration failed")
+            return Response({'error': True, 'error_message': str(error)}, status=400)
         except Exception:
             logger.exception("Invalid Ollama chat request")
             return Response({'error': True, 'error_message': 'Unable to process chat request'}, status=500, content_type="application/json")

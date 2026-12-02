@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import Settings from '../components/Settings'
 import { DeveloperAPISettings } from '../components/DeveloperAPISettings'
 import defaultSettings from '../utils/DefaultState'
@@ -66,6 +66,13 @@ describe('Settings', () => {
     expect(screen.getByText('Settings')).toBeInTheDocument()
   })
 
+  it('keeps the OpenAI default when no Ollama models are installed', async () => {
+    const settingsCallback = vi.fn()
+    render(<Settings {...baseProps} currentSettings={{ ...defaultSettings, model_provider: 'openai', llms: ['gpt-6-luna'], selectedLlm: 'gpt-6-luna' }} settingsCallback={settingsCallback} />)
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled())
+    expect(global.fetch.mock.calls.some(([url]) => String(url).includes('/tags'))).toBe(false)
+  })
+
   it('renders expected panel tabs', () => {
     const { container } = render(<Settings {...baseProps} />)
 
@@ -84,6 +91,28 @@ describe('Settings', () => {
   it('shows Add New Library button when openUpload is provided', () => {
     render(<Settings {...baseProps} openUpload={vi.fn()} />)
     expect(screen.getAllByRole('button', { name: /Add New Library/i }).length).toBeGreaterThan(0)
+  })
+
+  it('shows the API-provided reranker in the visible dataset details', async () => {
+    global.fetch.mockResolvedValue({
+      json: () => Promise.resolve([{
+        dataset_name: 'Test_library',
+        embedding_model: 'nomic-embed-text:latest',
+        use_bm25: true,
+        reranker: 'gte-multilingual-reranker',
+      }])
+    })
+    render(
+      <Settings
+        {...baseProps}
+        currentSettings={{ ...defaultSettings, selectedPanel: 'datasets', model_provider: 'openai' }}
+      />
+    )
+
+    const library = await screen.findByRole('listitem')
+    fireEvent.click(within(library).getAllByRole('button')[0])
+    expect(within(library).getByText('Reranker:').parentElement)
+      .toHaveTextContent('Reranker: gte-multilingual-reranker')
   })
 
   it('triggers close and upload open on Add New Library click', () => {

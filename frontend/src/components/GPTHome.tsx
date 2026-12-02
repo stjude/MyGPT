@@ -14,6 +14,7 @@ import { SJRayDirectGenerateStream } from '../utils/SJRayGenerate'
 import { fetchAndRegisterOllamaModels, fetchDatasetDetails, fetchDocuments, fetchSections, addDemoLibraryRequest, fetchContext, saveAnswer, fetchProtectedMediaBlobUrl } from '../utils/GPTHomeAPI'
 import FocusOnDocumentSelect from './DocumentFocusSelect'
 import Feedback from './Feedback'
+import { isOpenAIModel } from '../utils/DefaultState'
 
 pdfjs.GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl
 
@@ -42,6 +43,12 @@ function GPTHome(props:{
 	const [thinkAllowed, setThinkAllowed] = useState<any>(false)
 	const [thought, setThought] = useState<any>('')
 	const [answerReceived, setAnswerReceived] = useState<any>(false)
+	const [generationError, setGenerationError] = useState('')
+	const reportGenerationError = (error: unknown) => {
+		console.error('Model generation failed', error)
+		setGenerationError(error instanceof Error ? error.message : 'Model generation failed')
+	}
+	useEffect(() => { setGenerationError('') }, [query, props.currentSettings.selectedLlm])
 	const [minimizedThinking, setMinimizedThinking] = useState(false)
 	const [nullAnswer, setNullAnswer] = useState<any>('')
 	const [nullThought, setNullThought] = useState<any>('')
@@ -116,6 +123,8 @@ function GPTHome(props:{
 	const [mcpOllamaTools, setMcpOllamaTools] = useState<any[]>([])
 	const [mcpResponse, setMcpResponse] = useState<any>('')
 	const llmsWithToolSupport = ['llama3.1', 'llama3.2', 'llama3.3', 'gpt-oss', 'gemma4']
+	const openAISelected = isOpenAIModel(props.currentSettings.selectedLlm)
+	const supportsTools = openAISelected || llmsWithToolSupport.includes(props.currentSettings.selectedLlm.split(':')[0])
 	const llmswithThinkStepSupport = ['gpt-oss', 'qwen3', 'gemma4']
 	const chatModeOptions = [
 		{ value: 'chat_with_documents', label: 'Chat with Documents' },
@@ -223,9 +232,10 @@ function GPTHome(props:{
 
 	// get llms from backend
 	useEffect(()=>{
+		if (!props.frontendSettings.model_provider) return
 		let isMounted = true
 		const controller = new AbortController()
-		fetchAndRegisterOllamaModels(props.frontendSettings, controller.signal)
+		fetchAndRegisterOllamaModels({ ...props.frontendSettings, model_provider: props.currentSettings.model_provider }, controller.signal)
 			.then(llms => {
 				if (!isMounted) return
 				setLlms(llms)
@@ -240,7 +250,7 @@ function GPTHome(props:{
 			.catch((error) => { if (error?.name !== 'AbortError') console.error(error) })
 		return () => { isMounted = false; controller.abort() }
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	},[props.frontendSettings, props.frontendSettings.django_login, props.currentSettings.runtimeRevision])
+	},[props.frontendSettings, props.frontendSettings.django_login, props.currentSettings.runtimeRevision, props.currentSettings.model_provider])
 
 	// keep dataset language synced with the selected dataset
 	useEffect(() => {
@@ -306,6 +316,8 @@ function GPTHome(props:{
 				setSourcePapers([])
 				setSourceDetails([])
 				setSourcePages([])
+				setSourceStarts([])
+				setSourceStops([])
 				setSourceColorCodes([])
 				setSourceContexts([])
 				setFocusedPapers([])
@@ -438,6 +450,7 @@ function GPTHome(props:{
 		const postDataWithTools = async () => {
 			const toolsBody:any = {
 				'model': props.currentSettings.selectedLlm,
+				'new_conversation': query.length === 1,
 				'messages': [
 					{
 						'role': 'system',
@@ -474,46 +487,32 @@ function GPTHome(props:{
 			setRelatedQuery(false)
 				fetchContext(contextRequestBody, props.frontendSettings)
 					.then((data:any) => {
-						if (data.relevance_score === 0){
-							setQuestionRelevancescore((prevQuestionRelevancescore:any)=>[...prevQuestionRelevancescore, data.relevance_score])
-							setQuestionRelevanceDetails((previous:any[]) => [...previous, { semantic: data.semantic_score, keyword: data.keyword_score, rerank: data.rerank_score }])
-							setContext('None')
-							setSourcePapers((prevSourcePapers:any)=>[...prevSourcePapers, []])
-							setSourceDetails((prevSourceDetails:any)=>[...prevSourceDetails, []])
-							setSourceContexts((prevSourceContexts:any)=>[...prevSourceContexts, []])
-							setSourceColorCodes((prevSourceColorCodes:any)=>[...prevSourceColorCodes, []])
-							if (papers.length){
-								setSourcePages((prevSourcePages:any)=>[...prevSourcePages, []])
-							}else if (videos.length){
-								setSourceStarts((prevSourceStarts:any)=>[...prevSourceStarts, []])
-								setSourceStops((prevSourceStops:any)=>[...prevSourceStops, []])
-							}
-							setAnswerReceived(false)
-							setTranslatedAnswerReceived(false)
-						}else{
-							setQuestionRelevancescore((prevQuestionRelevancescore:any)=>[...prevQuestionRelevancescore, data.relevance_score])
-							setQuestionRelevanceDetails((previous:any[]) => [...previous, { semantic: data.semantic_score, keyword: data.keyword_score, rerank: data.rerank_score }])
-							setContext(data.context)
-							setSourcePapers((prevSourcePapers:any)=>[...prevSourcePapers, data.sources.map((s:any)=>s.document)])
-							setSourceDetails((prevSourceDetails:any)=>[...prevSourceDetails, data.sources])
-							setSourceContexts((prevSourceContexts:any)=>[...prevSourceContexts, data.sources.map((s:any)=>s.context)])
-							setSourceColorCodes((prevSourceColorCodes:any)=>[...prevSourceColorCodes, data.sources.map((s:any)=> s.color_code)]);
-							if (data.sources[0].page !== ''){
-								setSourcePages((prevSourcePages:any)=>[...prevSourcePages, data.sources.map((s:any)=>s.page)])
-								setSelectedPage(data.sources[0].page)
-								const paperIndex:number = papers.findIndex((p:any)=>p.paper_title === data.sources[0].document)
-								setselectedPaperIdx(paperIndex)
-								setFileAttachmentType('highlighted_attachment')
-								setPapers([])
-							} else if (data.sources[0].start !== 0){
-								setSourceStarts((prevSourceStarts:any)=>[...prevSourceStarts, data.sources.map((s:any)=>s.start)])
-								setSourceStops((prevSourceStops:any)=>[...prevSourceStops, data.sources.map((s:any)=>s.stop)])
-								const videoIndex:number = videos.findIndex((v:any)=>v.video_title === data.sources[0].document)
-								setselectedPaperIdx(videoIndex)
-							}
-							setAnswerReceived(false)
-							setTranslatedAnswerReceived(false)
+						const sources = data.relevance_score === 0 ? [] : data.sources
+						const firstSource = sources[0]
+						const hasPages = firstSource && firstSource.page !== ''
+						const hasTimes = firstSource && !hasPages && firstSource.start !== 0
+						setQuestionRelevancescore((previous:any[])=>[...previous, data.relevance_score])
+						setQuestionRelevanceDetails((previous:any[]) => [...previous, { semantic: data.semantic_score, keyword: data.keyword_score, rerank: data.rerank_score }])
+						setContext(data.relevance_score === 0 || !data.context ? 'None' : data.context)
+						setSourcePapers((previous:any[])=>[...previous, sources.map((source:any)=>source.document)])
+						setSourceDetails((previous:any[][])=>[...previous, sources])
+						setSourceContexts((previous:any[])=>[...previous, sources.map((source:any)=>source.context)])
+						setSourceColorCodes((previous:any[])=>[...previous, sources.map((source:any)=>source.color_code)])
+						setSourcePages((previous:any[])=>[...previous, hasPages ? sources.map((source:any)=>source.page) : []])
+						setSourceStarts((previous:any[])=>[...previous, hasTimes ? sources.map((source:any)=>source.start) : []])
+						setSourceStops((previous:any[])=>[...previous, hasTimes ? sources.map((source:any)=>source.stop) : []])
+						if (hasPages){
+							setSelectedPage(firstSource.page)
+							const paperIndex:number = papers.findIndex((p:any)=>p.paper_title === firstSource.document)
+							setselectedPaperIdx(paperIndex)
+							setFileAttachmentType('highlighted_attachment')
+							setPapers([])
+						} else if (hasTimes){
+							const videoIndex:number = videos.findIndex((v:any)=>v.video_title === firstSource.document)
+							setselectedPaperIdx(videoIndex)
 						}
+						setAnswerReceived(false)
+						setTranslatedAnswerReceived(false)
 					})
 					.catch((error) => { console.error(error) })
 				}
@@ -521,8 +520,8 @@ function GPTHome(props:{
 			if(query.length && query.length !== answers.length){
 				// setSelectedPage(0)
 				// setselectedPaperIdx(0)
-				if (llmsWithToolSupport.includes(props.currentSettings.selectedLlm.split(':')[0]) && mcpOllamaTools.length > 0){
-					postDataWithTools()
+				if (supportsTools && mcpOllamaTools.length > 0){
+					postDataWithTools().catch(reportGenerationError)
 				}
 				else {
 					if (DatasetLanguage !== 'english' && translatedQueryReceived){
@@ -548,14 +547,14 @@ function GPTHome(props:{
 		const systemPrompt = props.currentSettings.system_prompt + context
 		
 		let addToolsPromt: boolean = false
-		if (llmsWithToolSupport.includes(props.currentSettings.selectedLlm.split(':')[0]) && mcpOllamaTools.length > 0){
+		if (supportsTools && mcpOllamaTools.length > 0){
 			addToolsPromt = true
 		}
 		
 		if(context.length > 1 && question.length > 1){
 			const postData = async () => {
 				let answerReceived:any = null
-				if (props.currentSettings.LLM_server_API_specs === 'ollama'){
+				if (openAISelected || props.currentSettings.LLM_server_API_specs === 'ollama' || props.currentSettings.LLM_server_API_specs === 'openai'){
 					answerReceived = await OllamaDirectGenerateStream(
 						props.currentSettings.selectedLlm, 
 						question, systemPrompt, addToolsPromt, mcpResponse,
@@ -569,12 +568,10 @@ function GPTHome(props:{
 						props.currentSettings.temperature, props.currentSettings.top_k, props.currentSettings.top_p, 
 						setAnswer
 					)
-				} else if (props.currentSettings.LLM_server_API_specs === 'openai'){
-					
 				}
 				setAnswerReceived(answerReceived)
 			}
-			postData()
+			postData().catch(reportGenerationError)
 		}
 	// eslint-disable-next-line react-hooks/exhaustive-deps
 	},[query, context, props.currentSettings.selectedLlm])
@@ -589,7 +586,7 @@ function GPTHome(props:{
 
 			const postData = async () => {
 				let nullAnswerReceived:any = null
-				if (props.currentSettings.LLM_server_API_specs === 'ollama'){
+				if (openAISelected || props.currentSettings.LLM_server_API_specs === 'ollama' || props.currentSettings.LLM_server_API_specs === 'openai'){
 					nullAnswerReceived = await OllamaDirectGenerateStream(
 						props.currentSettings.selectedLlm, 
 						question, systemPrompt, false, '',
@@ -606,7 +603,7 @@ function GPTHome(props:{
 				}
 				setNullAnswerReceived(nullAnswerReceived)
 			}
-			postData()
+			postData().catch(reportGenerationError)
 		}
 	// eslint-disable-next-line react-hooks/exhaustive-deps
 	},[query, context, props.currentSettings.selectedLlm, nullAnswer])
@@ -619,14 +616,14 @@ function GPTHome(props:{
 			return
 		}
 		const postData = async () => {
-			if (props.currentSettings.LLM_server_API_specs === 'ollama'){
+			if (openAISelected || props.currentSettings.LLM_server_API_specs === 'ollama'){
 				let language_from_full = 'English'
 				let language_from = 'en'
 				let language_to_full = DatasetLanguage !== '-' ? supportedDatasetLanguages[DatasetLanguage].language_to_full : ''
 				let language_to = DatasetLanguage !== '-' ? supportedDatasetLanguages[DatasetLanguage].language_to : ''
 				let systemPrompt = `You are a professional ${language_from_full} (${language_from}) to ${language_to_full} (${language_to}) translator. Your goal is to accurately convey the meaning and nuances of the original ${language_from_full} text while adhering to ${language_to_full} grammar, vocabulary, and cultural sensitivities. Produce only the ${language_to_full} translation, without any additional explanations or commentary. Please translate the following ${language_from_full} text into ${language_to_full}: `
 				const translatedQueryReceived = await OllamaDirectGenerateNoStream(
-					'translategemma:latest', 
+					openAISelected ? props.currentSettings.selectedLlm : 'translategemma:latest',
 					query[query.length-1] && query[query.length-1].question ? query[query.length-1].question.replaceAll('"',"'") : '',
 					systemPrompt,
 					false,
@@ -637,7 +634,7 @@ function GPTHome(props:{
 				setTranslatedQueryReceived(translatedQueryReceived)
 			}
 		}
-		postData()
+		postData().catch(reportGenerationError)
 	// eslint-disable-next-line react-hooks/exhaustive-deps
 	},[query, DatasetLanguage])
 
@@ -650,14 +647,14 @@ function GPTHome(props:{
 			return
 		}
 		const postData = async () => {
-			if (props.currentSettings.LLM_server_API_specs === 'ollama'){
+			if (openAISelected || props.currentSettings.LLM_server_API_specs === 'ollama'){
 				let language_from_full = 'English'
 				let language_from = 'en'
 				let language_to_full = supportedDatasetLanguages[DatasetLanguage].language_to_full
 				let language_to = supportedDatasetLanguages[DatasetLanguage].language_to
 				let systemPrompt = `You are a professional ${language_from_full} (${language_from}) to ${language_to_full} (${language_to}) translator. Your goal is to accurately convey the meaning and nuances of the original ${language_from_full} text while adhering to ${language_to_full} grammar, vocabulary, and cultural sensitivities. Produce only the ${language_to_full} translation, without any additional explanations or commentary. Please translate the following ${language_from_full} text into ${language_to_full}: `
 				const translatedAnswerReceived = await OllamaDirectGenerateNoStream(
-					'translategemma:latest', 
+					openAISelected ? props.currentSettings.selectedLlm : 'translategemma:latest',
 					answer,
 					systemPrompt,
 					false,
@@ -668,7 +665,7 @@ function GPTHome(props:{
 				setTranslatedAnswerReceived(translatedAnswerReceived)
 			}
 		}
-		postData()
+		postData().catch(reportGenerationError)
 	// eslint-disable-next-line react-hooks/exhaustive-deps
 	},[answer, answerReceived, DatasetLanguage])
 
@@ -721,7 +718,7 @@ function GPTHome(props:{
 					setAnswerRelevancescore((prevAnswerRelevancescore:any)=>[...prevAnswerRelevancescore, data.relevance_score])
 						setAnswerRelevanceDetails((previous:any[]) => [...previous, { semantic: data.semantic_score, keyword: data.keyword_score, rerank: data.rerank_score }])
 						setAnswerSourceDetails((previous:any[][]) => [...previous, data.sources || []])
-					setHallucinationIndex((prevHallucinationIndex:any)=>[...prevHallucinationIndex, data.hallucination_index_by_ml])
+					setHallucinationIndex((prevHallucinationIndex:any)=>[...prevHallucinationIndex, body.HI_by_equation ? data.hallucination_index_by_equation : data.hallucination_index_by_ml])
 					setContext('')
 					setAnswer('')
 					setNullAnswer('')
@@ -767,7 +764,7 @@ function GPTHome(props:{
 			'new_conversation': query.length === 1 ? true : false,
 		}
 
-		if (llmsWithToolSupport.includes(props.currentSettings.selectedLlm.split(':')[0]) && props.currentSettings.MCPTools && props.currentSettings.MCPTools.length){
+		if (supportsTools && props.currentSettings.MCPTools && props.currentSettings.MCPTools.length){
 			body_['tools'] = mcpOllamaTools
 			body_['stream'] = false
 		}
@@ -782,10 +779,10 @@ function GPTHome(props:{
 				let answerReceived = data.answerReceived
 				setAnswerReceived(answerReceived)
 			}
-			postData()
+			postData().catch(reportGenerationError)
 		}
 
-		else if (messages.length > 0 && answer === '' && !answerReceived && llmsWithToolSupport.includes(props.currentSettings.selectedLlm.split(':')[0]) && mcpOllamaTools.length){
+		else if (messages.length > 0 && answer === '' && !answerReceived && supportsTools && mcpOllamaTools.length){
 			
 			const postDataWithTools = async () => {
 				// fetch using async await
@@ -794,7 +791,7 @@ function GPTHome(props:{
 				const data = await OllamaChatStreamWithToolSupport(body, setAnswer, props.currentSettings.MCPTools, props.currentSettings.MCPClient, stream, returnToolResponse, isThinkStepSupported ? setThought : null)
 				setAnswerReceived(data.answerReceived)
 			}
-			postDataWithTools()
+			postDataWithTools().catch(reportGenerationError)
 		}
 	// eslint-disable-next-line react-hooks/exhaustive-deps
 	},[query, props.currentSettings.selectedLlm, answerWithoutContext])
@@ -827,7 +824,7 @@ function GPTHome(props:{
 					setAnswerRelevancescore((prevAnswerRelevancescore:any)=>[...prevAnswerRelevancescore, data.relevance_score])
 					setAnswerRelevanceDetails((previous:any[]) => [...previous, { semantic: data.semantic_score, keyword: data.keyword_score, rerank: data.rerank_score }])
 					setAnswerSourceDetails((previous:any[][]) => [...previous, data.sources || []])
-					setHallucinationIndex((prevHallucinationIndex:any)=>[...prevHallucinationIndex, data.hallucination_index_by_ml])
+					setHallucinationIndex((prevHallucinationIndex:any)=>[...prevHallucinationIndex, body.HI_by_equation ? data.hallucination_index_by_equation : data.hallucination_index_by_ml])
 					setAnswer('')
 					setAnswerReceived(false)
 				})
@@ -960,6 +957,8 @@ function GPTHome(props:{
 		setSourcePapers([])
 		setSourceDetails([])
 		setSourcePages([])
+		setSourceStarts([])
+		setSourceStops([])
 		setSourceContexts([])
 		setSourceColorCodes([])
 		setFocusedSection(null)
@@ -1055,6 +1054,7 @@ function GPTHome(props:{
 
 	return (
 		<div className='p-4 pt-28 pb-3 bg-gray-200 dark:bg-neutral-800 max-w-[2000px] w-full mx-auto flex-1 min-h-0 flex flex-col overflow-hidden'>
+			{generationError && <div role='alert' className='p-3 mb-2 rounded bg-red-100 text-red-800'>{generationError}</div>}
 			<div className='flex-1 min-h-0 flex w-full items-stretch overflow-hidden'>
 			{/* Panel for Chat */}
 			{!answerWithoutContext && panelCollapsed.left ? (
@@ -1251,7 +1251,7 @@ function GPTHome(props:{
 					</div>
 					 : null } */}
 				{/* show MCP tool name in tags if llm is llama3.1 */}
-				{ llmsWithToolSupport.includes(props.currentSettings.selectedLlm.split(':')[0]) && props.currentSettings.MCPTools && props.currentSettings.MCPTools.length > 0 ?
+				{ supportsTools && props.currentSettings.MCPTools && props.currentSettings.MCPTools.length > 0 ?
 					<div className='flex flex-row flex-wrap'>
 						<div className='text-sm text-nav dark:text-nav-dark my-auto mx-1'>MCP Tools:</div>
 						{props.currentSettings.MCPTools.map((tool:any, idx:any) => (
@@ -1535,7 +1535,7 @@ function GPTHome(props:{
 										<div className='text-white text-sm py-1'>{props.currentSettings.selectedLlm + ' + MyGPT'}</div>
 									) : <div className='text-white dark:text-nav-dark text-sm py-2'>{props.currentSettings.selectedLlm}</div>}
 									answer=''
-									isGenerating
+									isGenerating={!generationError}
 									showMetrics={!answerWithoutContext}
 									scoreColor={ConfidenceScoreColor}
 									references={questionRelevancescore[query.length-1] > 0 ? getAnswerReferences(query.length-i-1) : []}
@@ -1558,7 +1558,7 @@ function GPTHome(props:{
 									)}
 									<div className='text-white whitespace-pre-wrap answer-div'>
 										<MathMarkdown>
-											{answer.length ? answer: 'Generating answer...'}
+											{generationError || (answer.length ? answer: 'Generating answer...')}
 										</MathMarkdown>
 									</div>
 									{

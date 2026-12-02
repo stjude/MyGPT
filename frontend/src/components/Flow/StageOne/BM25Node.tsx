@@ -49,7 +49,7 @@ const BM25Node = ({ data }: any) => {
     }, [useBM25])
 
     return (
-        <div style={{ width: 260, border: '1px solid #ccc', borderRadius: 10, background: '#fff', overflow: 'hidden' }}>
+        <div style={{ width: 260, border: '1px solid var(--flow-border)', borderRadius: 10, background: 'var(--flow-surface)', overflow: 'hidden' }}>
             {/* HEADER */}
             <div
                 style={{
@@ -82,7 +82,7 @@ const BM25Node = ({ data }: any) => {
             {!collapsed && (
                 <div style={{ padding: 12 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div style={{ fontSize: 13, color: '#2a4759' }}>BM25</div>
+                        <div style={{ fontSize: 13, color: 'var(--flow-text)' }}>BM25</div>
 
                         <div style={{ display: 'flex', gap: 6 }}>
                             <button
@@ -90,9 +90,9 @@ const BM25Node = ({ data }: any) => {
                                 style={{
                                     padding: '4px 8px',
                                     fontSize: 12,
-                                    border: '1px solid #ccc',
-                                    background: useBM25 ? '#2a4759' : '#f5f5f5',
-                                    color: useBM25 ? '#fff' : '#000',
+                                    border: '1px solid var(--flow-border)',
+                                    background: useBM25 ? '#2a4759' : 'var(--flow-button)',
+                                    color: useBM25 ? '#fff' : 'var(--flow-button-text)',
                                     borderRadius: 5,
                                 }}
                             >
@@ -104,9 +104,9 @@ const BM25Node = ({ data }: any) => {
                                 style={{
                                     padding: '4px 8px',
                                     fontSize: 12,
-                                    border: '1px solid #ccc',
-                                    background: !useBM25 ? '#2a4759' : '#f5f5f5',
-                                    color: !useBM25 ? '#fff' : '#000',
+                                    border: '1px solid var(--flow-border)',
+                                    background: !useBM25 ? '#2a4759' : 'var(--flow-button)',
+                                    color: !useBM25 ? '#fff' : 'var(--flow-button-text)',
                                     borderRadius: 5,
                                 }}
                             >

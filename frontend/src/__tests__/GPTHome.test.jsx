@@ -1,8 +1,9 @@
 import { vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import GPTHome from '../components/GPTHome'
 import defaultSettings from '../utils/DefaultState'
 import * as GPTHomeAPI from '../utils/GPTHomeAPI'
+import { OllamaDirectGenerateStream } from '../utils/OllamaGenerate'
 import '../__mocks__/intersectObserverMock'
 
 vi.mock('../utils/GPTHomeAPI', () => ({
@@ -15,6 +16,11 @@ vi.mock('../utils/GPTHomeAPI', () => ({
   saveAnswer: vi.fn().mockResolvedValue({ relevance_score: 0, hallucination_index_by_ml: 0 }),
 }))
 
+vi.mock('../utils/OllamaGenerate', () => ({
+  OllamaDirectGenerateStream: vi.fn(),
+  OllamaDirectGenerateNoStream: vi.fn(),
+}))
+
 vi.mock('react-pdf', () => ({
   Document: ({ children, onLoadSuccess }) => {
     onLoadSuccess?.({ numPages: 3 })
@@ -25,6 +31,7 @@ vi.mock('react-pdf', () => ({
 }))
 
 const default_frontend_settings = {
+  model_provider: 'ollama',
   'show_no_context_switch': true,
   'azure_login': false, 
   'django_login': false,
@@ -42,6 +49,10 @@ describe('GPTHome', () => {
     GPTHomeAPI.addDemoLibraryRequest.mockResolvedValue({})
     GPTHomeAPI.fetchContext.mockResolvedValue({ relevance_score: 0, context: '', sources: [] })
     GPTHomeAPI.saveAnswer.mockResolvedValue({ relevance_score: 0, hallucination_index_by_ml: 0 })
+    OllamaDirectGenerateStream.mockImplementation(async (_model, question, _prompt, _tools, _response, _temperature, _topK, _topP, setAnswer) => {
+      setAnswer(`Answer to ${question}`)
+      return true
+    })
   })
 
   const renderGPTHome = (overrides = {}, frontendOverrides = {}) => {
@@ -94,6 +105,97 @@ describe('GPTHome', () => {
   it('shows library login message when there are no documents and user is not logged in', () => {
     renderGPTHome({ loggedin: false })
     expect(screen.getByText(/Login to view document library/i)).toBeInTheDocument()
+  })
+
+  it.each([
+    [true, 0, 42, '0%'],
+    [false, 31, 0, '0%'],
+    [true, 31, 42, '31%'],
+    [false, 31, 42, '42%'],
+  ])('shows the selected hallucination metric (equation=%s)', async (mode, equation, ml, expected) => {
+    GPTHomeAPI.saveAnswer.mockResolvedValue({
+      relevance_score: 78,
+      hallucination_index_by_equation: equation,
+      hallucination_index_by_ml: ml,
+    })
+    renderGPTHome({
+      selectedLlm: 'llama3:latest',
+      relevance_score_cutoff: { ...defaultSettings.relevance_score_cutoff, HI_by_equation: mode },
+    })
+    const input = screen.getByPlaceholderText(/Type your question here/i)
+    fireEvent.change(input, { target: { value: 'A question' } })
+    fireEvent.keyUp(input, { key: 'Enter', keyCode: 13 })
+
+    await waitFor(() => expect(GPTHomeAPI.saveAnswer).toHaveBeenCalledWith(
+      expect.objectContaining({ HI_by_equation: mode }), expect.anything()
+    ))
+    await waitFor(() => expect(screen.getByText('Hallucination')).toHaveTextContent(expected))
+  })
+
+  it('answers an empty context and keeps later paper and video references aligned', async () => {
+    GPTHomeAPI.fetchContext
+      .mockResolvedValueOnce({ context: '', relevance_score: 64, semantic_score: 0, keyword_score: 0, rerank_score: 0, sources: [] })
+      .mockResolvedValueOnce({
+        context: 'Paper context', relevance_score: 80, semantic_score: 80, keyword_score: 0, rerank_score: 0,
+        sources: [{ document: 'Paper title', page: 2, start: '', stop: '', context: 'Paper context', color_code: 'green' }],
+      })
+      .mockResolvedValueOnce({
+        context: 'Video context', relevance_score: 75, semantic_score: 75, keyword_score: 0, rerank_score: 0,
+        sources: [{ document: 'Video title', page: '', start: '00:01:00', stop: '00:02:00', context: 'Video context', color_code: 'green' }],
+      })
+    renderGPTHome({ selectedLlm: 'llama3:latest' })
+    const input = screen.getByPlaceholderText(/Type your question here/i)
+    const ask = (question) => {
+      fireEvent.change(input, { target: { value: question } })
+      fireEvent.keyUp(input, { key: 'Enter', keyCode: 13 })
+    }
+
+    ask('First question')
+    await waitFor(() => expect(GPTHomeAPI.saveAnswer).toHaveBeenCalledTimes(1))
+    expect(await screen.findByText('Answer to First question')).toBeInTheDocument()
+    expect(screen.getByText('64%')).toBeInTheDocument()
+    expect(OllamaDirectGenerateStream).toHaveBeenCalledWith(
+      'llama3:latest', 'First question', defaultSettings.system_prompt + 'None',
+      false, '', defaultSettings.temperature, defaultSettings.top_k, defaultSettings.top_p, expect.any(Function), null
+    )
+
+    ask('Second question')
+    await waitFor(() => expect(GPTHomeAPI.saveAnswer).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText('Page 2 of "Paper title"')).toBeInTheDocument()
+
+    ask('Third question')
+    await waitFor(() => expect(GPTHomeAPI.saveAnswer).toHaveBeenCalledTimes(3))
+    expect(await screen.findByText('00:01:00 to 00:02:00 of "Video title"')).toBeInTheDocument()
+    expect(screen.getByText('Page 2 of "Paper title"')).toBeInTheDocument()
+  })
+
+  it('generates and saves a library answer using the OpenAI default', async () => {
+    GPTHomeAPI.fetchAndRegisterOllamaModels.mockResolvedValue(['gpt-6-luna'])
+    renderGPTHome({ selectedLlm: 'gpt-6-luna' })
+    const input = screen.getByPlaceholderText(/Type your question here/i)
+    fireEvent.change(input, { target: { value: 'OpenAI question' } })
+    fireEvent.keyUp(input, { key: 'Enter', keyCode: 13 })
+
+    await waitFor(() => expect(GPTHomeAPI.saveAnswer).toHaveBeenCalledWith(
+      expect.objectContaining({ model_type: 'gpt-6-luna', answer_text: 'Answer to OpenAI question' }),
+      expect.anything(),
+    ))
+    expect(await screen.findByText('Answer to OpenAI question')).toBeInTheDocument()
+    expect(OllamaDirectGenerateStream.mock.calls.every(call => call[0] === 'gpt-6-luna')).toBe(true)
+  })
+
+  it('shows generation errors without saving them as answers', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    GPTHomeAPI.fetchAndRegisterOllamaModels.mockResolvedValue(['gpt-6-luna'])
+    OllamaDirectGenerateStream.mockRejectedValue(new Error('Configure OPENAI_API_KEY'))
+    renderGPTHome({ selectedLlm: 'gpt-6-luna' })
+    const input = screen.getByPlaceholderText(/Type your question here/i)
+    fireEvent.change(input, { target: { value: 'Failing question' } })
+    fireEvent.keyUp(input, { key: 'Enter', keyCode: 13 })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Configure OPENAI_API_KEY')
+    expect(GPTHomeAPI.saveAnswer).not.toHaveBeenCalled()
+    console.error.mockRestore()
   })
 
   it('loads desktop models through Electron instead of fetching Ollama from the renderer', async () => {

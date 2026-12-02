@@ -31,7 +31,14 @@
 			</tr>
 			<tr>
 				<th scope="row" align="left">Citation</th>
-				<td><a href="https://doi.org/10.5281/zenodo.22165249"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.22165249.svg" alt="DOI"></a></td>
+				<td>
+					<a href="https://doi.org/10.1038/s41467-026-78509-6"><img src="https://img.shields.io/badge/DOI-10.1038%2Fs41467--026--78509--6-blue" alt="Paper DOI: 10.1038/s41467-026-78509-6"></a>
+					<a href="https://doi.org/10.5281/zenodo.22165249"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.22165249.svg" alt="Zenodo DOI: 10.5281/zenodo.22165249"></a>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row" align="left">License</th>
+				<td><a href="./LICENSE.txt"><img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="GPL-3.0 License"></a></td>
 			</tr>
 		</tbody>
 	</table>
@@ -46,7 +53,7 @@
 
 ChatGPT has revolutionized creative occupations, but tasks requiring factual backing suffer from generalized models and limitations such as hallucinations and inconsistency. Here, we present MyGPT — an open-source Large Language Model (LLM) pipeline to ask questions for content from a curated list of publications or video/audio lectures. MyGPT minimizes hallucination by providing a context for the question and generates accurate answers with source citing. MyGPT can run on personal devices or cloud infrastructures and can help with complex tasks such as literature review and learning. 
 
-**Research article:** The MyGPT article is available in early access in *Nature Communications*. Read the article via DOI [10.1038/s41467-026-78509-6](https://doi.org/10.1038/s41467-026-78509-6). See [Citation](#citation) for citation details.
+**Research article:** The MyGPT article is published in *Nature Communications*, volume 17, article 11939 (2026). Read the article via DOI [10.1038/s41467-026-78509-6](https://doi.org/10.1038/s41467-026-78509-6). See [Citation](#citation) for citation details.
 
 ## Pipeline
 
@@ -55,7 +62,7 @@ ChatGPT has revolutionized creative occupations, but tasks requiring factual bac
 We have divided the MyGPT pipeline architecture into three sections: 
 1. <ins>User interface (UI)</ins>: The UI is the front-end of the pipeline. It is a web application that allows users to interact with the pipeline. The UI is built using ReactJS.
 2. <ins>Backend server</ins>: The backend server is responsible for handling requests from the UI and sending them to the LLM server. The backend server is built using Python Django.
-3. <ins>LLM server</ins>: The LLM server is responsible for generating answers to the questions asked by the user. We are using Ollama for the LLM server.
+3. <ins>LLM provider</ins>: Answers can be generated with the OpenAI Responses API (default: `gpt-6-luna`) or a local Ollama server.
 
 ## Installation
 
@@ -73,6 +80,12 @@ cp .env_frontend.example .env_frontend
 
 Replace the placeholders in `.env_backend` with secure values and configure public browser settings in `.env_frontend`. These runtime files are injected by Docker Compose, are ignored by Git, and are excluded from Docker build contexts. Never put secrets in `.env_frontend`; variables prefixed with `VITE_` are visible to browser users.
 
+See [Configure backend secrets](./backend/README.md#configure-backend-secrets) to generate `SECRET_KEY` locally and create `HUGGINGFACE_API_KEY` with the appropriate Hugging Face permissions.
+
+Provider selection is automatic: a non-empty `OPENAI_API_KEY` in `.env_backend` enables only OpenAI LLM and embedding choices, defaulting to **`gpt-6-luna`** and **`text-embedding-3-small`**. A missing, empty, or whitespace-only key enables Ollama mode with local defaults. See [OpenAI setup](./backend/README.md#openai-llms). Recreate the backend after changing the key and reload the browser; the key is never sent to the frontend.
+
+Optional [OpenAI embeddings](./backend/README.md#openai-embeddings-optional) use the same backend-only `OPENAI_API_KEY`. Select `text-embedding-3-small`, `text-embedding-3-large`, or `text-embedding-ada-002` when uploading a new library; no model download is needed. OpenAI requests send input text to OpenAI and incur API charges; use only approved data.
+
 MyGPT can be installed on following environments:
 
 - [Desktop Application (macOS / Windows / Linux)](#desktop-application)
@@ -86,7 +99,7 @@ MyGPT can be installed on following environments:
 
 MyGPT provides a native desktop application with modern window management, local Docker orchestration, and in-app developer settings:
 
-Download the macOS, Windows, and Linux installers from [GitHub Release v1.1.0](https://github.com/stjude/MyGPT/releases/tag/v1.1.0). See the [desktop download table](./electron/README.md#download-desktop-apps) for direct links, architecture choices, and installer or portable formats. No Node.js or source checkout is needed to run an installed desktop app; local services still require Docker Desktop and Ollama.
+The current source version is **v1.2.1**; its installers become available after the release assets are published. Previously published macOS, Windows, and Linux installers remain available from [GitHub Release v1.1.0](https://github.com/stjude/MyGPT/releases/tag/v1.1.0). See the [desktop download table](./electron/README.md#download-desktop-apps) for direct links, architecture choices, and installer or portable formats. No Node.js or source checkout is needed to run an installed desktop app; local services still require Docker Desktop and Ollama.
 
 * **macOS Local Install:** See [macOS Installation & Setup Guide](./electron/MACOS_INSTALL_GUIDE.md) for quick setup, Ollama models, and Gatekeeper instructions.
 * **Remote VM & Cloud Connected Desktop Apps:** See [Remote VM & Cloud Desktop Guide](./electron/REMOTE_CLOUD_DESKTOP_GUIDE.md) to build and distribute lightweight desktop apps connected to remote GPU servers or Azure/AWS/GCP deployments.
@@ -145,15 +158,19 @@ Here is an example of the user interface with question, answer, and source citin
 
 <img src='./images/MyGPT_UI.png' width='800px' alt='MyGPT user interface' style='background-color: white; padding: 10px;'>
 
+## Learn MyGPT
+
+Explore the [MyGPT workshop](https://github.com/stjude-c3d/MyGPT-workshop) for learning materials and hands-on guidance.
+
 ## FAQs
 
 Check out the [FAQs](./FAQs.md) for common questions and answers.
 
 ## Citation
 
-The research paper describing MyGPT is available in **early access** in *Nature Communications*:
+The research paper describing MyGPT is published in *Nature Communications*:
 
-> Patel J, Downing J, Ferguson H, You T, Malinverni D, Mathew D A S, Chen I, Sluter M, Moorefield B, Parej K, Ragavan M, Morris C, Keerthi D, Becerra Armada D, Meszaros B, Trivedi V, Alam S, Woodard A, Alford D, Pathak S, Li C, Umeton R, Rodriguez-Galindo C, Lam CG, Gottschalk CG, Kalodimos CG, Babu MM. Democratizing reliable knowledge-seeking with MyGPT: A Privacy-First, Open-Source Retrieval-Augmented Generation Platform. *Nature Communications*. 2026. DOI: [10.1038/s41467-026-78509-6](https://doi.org/10.1038/s41467-026-78509-6).
+> Patel J, Downing J, Ferguson H, You T, Malinverni D, Mathew D A S, Chen I, Sluter M, Moorefield B, Parej K, Ragavan M, Morris C, Keerthi D, Becerra Armada D, Meszaros B, Trivedi V, Alam S, Woodard A, Alford D, Pathak S, Li C, Umeton R, Rodriguez-Galindo C, Lam CG, Gottschalk CG, Kalodimos CG, Babu MM. Democratizing reliable knowledge-seeking with MyGPT: A Privacy-First, Open-Source Retrieval-Augmented Generation Platform. *Nature Communications*. 2026;17:11939. DOI: [10.1038/s41467-026-78509-6](https://doi.org/10.1038/s41467-026-78509-6).
 
 In text, cite the paper as **Patel et al. (2026)** or **(Patel et al., 2026)**.
 
@@ -165,9 +182,10 @@ BibTeX:
 	title   = {Democratizing reliable knowledge-seeking with MyGPT: A Privacy-First, Open-Source Retrieval-Augmented Generation Platform},
 	journal = {Nature Communications},
 	year    = {2026},
+	volume  = {17},
+	pages   = {11939},
 	doi     = {10.1038/s41467-026-78509-6},
 	url     = {https://doi.org/10.1038/s41467-026-78509-6},
-	note    = {Early Access},
 	archive = {10.5281/zenodo.22165249},
 }
 ```

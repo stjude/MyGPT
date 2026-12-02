@@ -6,20 +6,25 @@ const Footer = (props: {
 	onDisclaimerClick: () => void,
 	onFAQClick: () => void,
 }) => {
-	const version = import.meta.env.VITE_MYGPT_VERSION || '1.1.0'
+	const version = import.meta.env.VITE_MYGPT_VERSION || '1.2.1'
 	const year = new Date().getFullYear()
 	const backendEndpoint = window.mygptRuntimeConfig.backendApiUrl.replace(/\/+$/, '')
 	const ollamaEndpoint = window.mygptRuntimeConfig.ollamaApiUrl.replace(/\/+$/, '')
+	const openaiEndpoint = 'https://api.openai.com/v1'
 
 	const [backendUp, setBackendUp] = useState<boolean | null>(null)
 	const [ollamaUp, setOllamaUp] = useState<boolean | null>(null)
+	const [openaiUp, setOpenaiUp] = useState<boolean | null>(null)
+	const [provider, setProvider] = useState<'ollama' | 'openai'>('ollama')
 
 	useEffect(() => {
 		let isMounted = true
 
 		const checkConnections = async () => {
 			let isOllamaOnline = false
+			let isOpenAIOnline = false
 			let isBackendOnline = false
+			let configuredProvider: 'ollama' | 'openai' = 'ollama'
 
 			// 1. Check Ollama via Electron IPC if running in desktop app
 			if ((window as any).electronAPI?.getOllamaStatus) {
@@ -40,12 +45,25 @@ const Footer = (props: {
 			try {
 				const r = await fetch(`${backendUrl}/api/frontend_settings/?format=json`, { method: 'GET' })
 				isBackendOnline = r.ok
+				if (r.ok) {
+					const data = await r.json()
+					configuredProvider = data?.settings?.model_provider === 'openai' ? 'openai' : 'ollama'
+					if (isMounted) setProvider(configuredProvider)
+					if (configuredProvider === 'openai') {
+						try {
+							const statusResponse = await fetch(`${backendUrl}/api/openai_status/`, { method: 'GET' })
+							isOpenAIOnline = statusResponse.ok
+						} catch {
+							isOpenAIOnline = false
+						}
+					}
+				}
 			} catch {
 				isBackendOnline = false
 			}
 
 			// 3. Check Ollama via Backend API or direct localhost:11434
-			if (!isOllamaOnline) {
+			if (configuredProvider !== 'openai' && !isOllamaOnline) {
 				try {
 					const r = await fetch(`${backendUrl}/api/get_ollama_models/`, { method: 'POST' })
 					if (r.ok) {
@@ -68,6 +86,7 @@ const Footer = (props: {
 			if (isMounted) {
 				setBackendUp(isBackendOnline)
 				setOllamaUp(isOllamaOnline)
+				setOpenaiUp(isOpenAIOnline)
 			}
 		}
 
@@ -130,7 +149,11 @@ const Footer = (props: {
 			<div className='flex flex-row items-center gap-3'>
 				{version && <span className='text-xs text-white/60 font-mono'>v{version}</span>}
 				<StatusPill up={backendUp} label='Backend' endpoint={backendEndpoint} />
-				<StatusPill up={ollamaUp} label='Ollama' endpoint={ollamaEndpoint} />
+				<StatusPill
+					up={provider === 'openai' ? openaiUp : ollamaUp}
+					label={provider === 'openai' ? 'OpenAI' : 'Ollama'}
+					endpoint={provider === 'openai' ? openaiEndpoint : ollamaEndpoint}
+				/>
 			</div>
 
 			{/* Right: Actions / Links */}

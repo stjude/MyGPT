@@ -12,6 +12,7 @@ import {
 import MCPClient from './MCPClient'
 import FlowSettings from './FlowSettings'
 import DeveloperAPISettings from './DeveloperAPISettings'
+import { openAILlms, getEmbeddingModels } from '../utils/DefaultState'
 
 const Settings = (props: {
 	closeSettings: any,
@@ -92,6 +93,7 @@ const Settings = (props: {
 							'details_open': false,
 							'chunking_method': data.filter((d: any) => d.dataset_name === dataset)[0].chunking_method,
 							'use_bm25': data.filter((d: any) => d.dataset_name === dataset)[0].use_bm25,
+							'reranker': data.filter((d: any) => d.dataset_name === dataset)[0].reranker,
 							'chunksize': data.filter((d: any) => d.dataset_name === dataset)[0].chunksize,
 							'overlap': data.filter((d: any) => d.dataset_name === dataset)[0].overlap,
 							'distance_function': data.filter((d: any) => d.dataset_name === dataset)[0].distance_function,
@@ -165,13 +167,19 @@ const Settings = (props: {
 	useEffect(() => {
 
 		const postData = async () => {
+			if (currentSettings.model_provider === 'openai') {
+				setLlms([...openAILlms])
+				setLlm(openAILlms[0])
+				return
+			}
 			const response = await fetch(`${window.mygptRuntimeConfig.ollamaApiUrl}api/tags`, { method: 'GET' })
 			const data = await response.json()
 
 			// set models
-			const llms = data.models
+			const llms = [...new Set<string>(data.models
 				.filter((model: any) => model.details.quantization_level !== 'F16')
 				.map((model: any) => model.name)
+			)]
 			const llm = llms[0]
 			setLlms(llms)
 			setLlm(llm)
@@ -212,12 +220,13 @@ const Settings = (props: {
 		}
 		postData().catch(error => {
 			console.warn('Unable to refresh Ollama models:', error)
-			setLlms([])
-			setLlm('')
-			props.settingsCallback({ ...currentSettings, llms: [], selectedLlm: '' })
+			const llms = [...new Set([...(currentSettings.llms || []), currentSettings.selectedLlm, ...openAILlms].filter(Boolean))]
+			setLlms(llms)
+			setLlm(currentSettings.selectedLlm)
+			props.settingsCallback({ ...currentSettings, llms })
 		})
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [props.user, props.djangoLogin, props.currentSettings.runtimeRevision])
+	}, [props.user, props.djangoLogin, props.currentSettings.runtimeRevision, props.currentSettings.model_provider])
 
 	const settingProps = {
 		defaultSettings: props.defaultSettings,
@@ -230,8 +239,8 @@ const Settings = (props: {
 	return (
 		// create floating panel with opque background
 		<div className='fixed inset-0 z-50 bg-black bg-opacity-70 flex items-center justify-center' onClick={props.closeSettings}>
-			<div className={'bg-panel1 dark:bg-panel4-dark w-3/4 max-h-[1100px] max-w-[1200px] rounded-lg ' + (window.screen.availHeight < 1000 ? 'h-[95vh]' : 'h-[85vh]')} onClick={(event) => event.stopPropagation()}>
-				<div className='flex justify-between'>
+			<div className='bg-panel1 dark:bg-panel4-dark w-3/4 h-[90vh] max-h-[1100px] max-w-[1200px] rounded-lg flex flex-col' onClick={(event) => event.stopPropagation()}>
+				<div className='flex shrink-0 justify-between'>
 					<div className='text-2xl font-bold text-white mt-8 mx-8'>Settings
 						{/* <div className='gap-2 ml-4 inline-flex text-sm font-normal'>
 							<div className='text-gray-400'>(</div>
@@ -394,6 +403,9 @@ const Settings = (props: {
 																	<div className='text-nav dark:text-nav-dark text-sm'>
 																		<b>BM25:</b> {dataset.use_bm25 ? 'Yes' : 'No'}
 																	</div>
+																	<div className='text-nav dark:text-nav-dark text-sm'>
+																		<b>Reranker:</b> {dataset.reranker}
+																	</div>
 																</div> : <></>
 															}
 														</li>
@@ -538,7 +550,7 @@ const Settings = (props: {
 							{
 								activeTab === 'embedding_models' ?
 									<EmbeddingSettings
-										embeddingModels={props.defaultSettings.embedding_models}
+										embeddingModels={getEmbeddingModels(currentSettings)}
 										embeddingModel={currentSettings.embeddingModel}
 										selectedEmbeddingModel={props.currentSettings.selectedEmbeddingModel}
 										currentSettings={currentSettings}
@@ -626,12 +638,12 @@ const Settings = (props: {
 
 				{/* NewSettings */}
 
-				<div className='mygptcol2 flex-1 divide-y'
+				<div className='mygptcol2 flex-1 min-h-0'
 					style={{ 'display': settingMode === 'new' ? 'block' : 'none' }}
 				>
-					<div className={'flex justify-between my-6 ' + (window.screen.availHeight < 1000 ? 'h-[78vh]' : 'h-[55vh]')}>
+					<div className='flex h-full min-h-0 justify-between pt-6'>
 						{/* create left side vericle tabs */}
-						<div className={'w-1/4 border-slate-400 border-y-2 ' + (window.screen.availHeight < 1000 ? 'h-[80vh]' : 'h-[55vh]')}>
+						<div className='w-1/4 h-full overflow-y-auto border-slate-400 border-y-2'>
 							<div className='grid grid-cols-1 divide-y'>
 								{props.defaultSettings.settingsPanels.map((panel: any, index: number) => {
 									const showMCPMenu = import.meta.env.VITE_MCP_SHOW_MCP_MENU === 'false' ? false :
@@ -653,7 +665,7 @@ const Settings = (props: {
 							</div>
 						</div>
 						{/* create right side list of settings */}
-						<div className={'w-3/4 bg-panel2 dark:bg-panel2-dark overflow-y-auto ' + (window.screen.availHeight < 1000 ? 'h-[80vh]' : 'h-[55vh]')}>
+						<div className='w-3/4 h-full min-h-0 bg-panel2 dark:bg-panel2-dark overflow-y-auto'>
 							{activeTab === 'datasets' ?
 								// <div className={'px-8 py-2 flex flex-col divide-y ' + (workflowCollapsed ? ' h-[60vh] max-h-[770px]' : ' h-[40vh] max-h-[470px]')}>
 								<div className={'px-8 py-2 flex flex-col divide-y h-[40vh] max-h-[470px]'}>
@@ -745,6 +757,9 @@ const Settings = (props: {
 																	<div className='text-nav dark:text-nav-dark text-sm'>
 																		<b>BM25:</b> {dataset.use_bm25 ? 'Yes' : 'No'}
 																	</div>
+																	<div className='text-nav dark:text-nav-dark text-sm'>
+																		<b>Reranker:</b> {dataset.reranker}
+																	</div>
 																</div> : <></>
 															}
 														</li>
@@ -762,7 +777,7 @@ const Settings = (props: {
 							}
 
 							{activeTab === 'chatsettings' ?
-								<div className={'flex justify-between my-6 pl-4 pr-4 pt-4 overflow-y-auto bg-panel2 dark:bg-panel2-dark rounded-b-lg ' + (window.screen.availHeight < 1000 ? 'h-[70vh]' : 'h-[48vh]')}>
+								<div className='h-full min-h-0 p-4 bg-panel2 dark:bg-panel2-dark rounded-b-lg'>
 									<FlowSettings {...settingProps} />
 								</div> : <></>
 							}
@@ -896,7 +911,7 @@ const Settings = (props: {
 							{
 								activeTab === 'embedding_models' ?
 									<EmbeddingSettings
-										embeddingModels={props.defaultSettings.embedding_models}
+										embeddingModels={getEmbeddingModels(currentSettings)}
 										embeddingModel={currentSettings.embeddingModel}
 										selectedEmbeddingModel={props.currentSettings.selectedEmbeddingModel}
 										currentSettings={currentSettings}
