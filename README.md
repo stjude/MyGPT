@@ -37,6 +37,10 @@
 				</td>
 			</tr>
 			<tr>
+				<th scope="row" align="left">YouTube</th>
+				<td><a href="https://www.youtube.com/channel/UC5BhcK09YacZ9cJNOpUTz2w"><img src="https://img.shields.io/badge/YouTube-MyGPT-FF0000?logo=youtube&amp;logoColor=white" alt="MyGPT YouTube channel"></a></td>
+			</tr>
+			<tr>
 				<th scope="row" align="left">License</th>
 				<td><a href="./LICENSE.txt"><img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="GPL-3.0 License"></a></td>
 			</tr>
@@ -54,6 +58,12 @@
 ChatGPT has revolutionized creative occupations, but tasks requiring factual backing suffer from generalized models and limitations such as hallucinations and inconsistency. Here, we present MyGPT — an open-source Large Language Model (LLM) pipeline to ask questions for content from a curated list of publications or video/audio lectures. MyGPT minimizes hallucination by providing a context for the question and generates accurate answers with source citing. MyGPT can run on personal devices or cloud infrastructures and can help with complex tasks such as literature review and learning. 
 
 **Research article:** The MyGPT article is published in *Nature Communications*, volume 17, article 11939 (2026). Read the article via DOI [10.1038/s41467-026-78509-6](https://doi.org/10.1038/s41467-026-78509-6). See [Citation](#citation) for citation details.
+
+## Watch the MyGPT Trailer
+
+[![Watch the MyGPT trailer on YouTube](https://img.youtube.com/vi/hOrCZ2f9IGI/hqdefault.jpg)](https://youtu.be/hOrCZ2f9IGI)
+
+[Watch the trailer on YouTube](https://youtu.be/hOrCZ2f9IGI).
 
 ## Pipeline
 
@@ -159,6 +169,8 @@ Here is an example of the user interface with question, answer, and source citin
 <img src='./images/MyGPT_UI.png' width='800px' alt='MyGPT user interface' style='background-color: white; padding: 10px;'>
 
 ## Learn MyGPT
+
+Watch the [MyGPT explained YouTube playlist](https://youtube.com/playlist?list=PLb5FoB3aCrfk&si=N5R6N3-zvh9pGW9C) and visit the [MyGPT YouTube channel](https://www.youtube.com/channel/UC5BhcK09YacZ9cJNOpUTz2w) for more videos.
 
 Explore the [MyGPT workshop](https://github.com/stjude-c3d/MyGPT-workshop) for learning materials and hands-on guidance.
 
