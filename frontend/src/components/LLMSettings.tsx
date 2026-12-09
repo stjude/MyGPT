@@ -236,7 +236,7 @@ const LLMSettings = (props: {
 				</div>
 			</div>
 			{ 
-				currentSettings.restriction_without_login || currentSettings.model_provider === 'openai' ? <></> :
+				currentSettings.restriction_without_login || currentSettings.model_provider === 'openai' || !supportsPull ? <></> :
 				<div className='flex flex-col justify-start my-4'>
 					<div className='text-nav dark:text-nav-dark px-2 flex justify-start my-2 text-lg font-semibold'> LLMs ready to download </div>
 					{ 

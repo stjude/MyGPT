@@ -26,7 +26,7 @@ export const OllamaChatStreamWithToolSupport = async (body:any, setAnswer:any, M
 		body_json.stream = false
 		let messages = body_json.messages || []
 		messages.push({
-			role: 'assistant', content: data.content || '', tool_calls: toolCalls,
+			role: 'assistant', content: data.content || (toolCalls.some((call:any) => call.id) ? null : ''), tool_calls: toolCalls,
 			...(data.openai_output ? { openai_output: data.openai_output } : {}),
 		})
 		// handle tool calls here

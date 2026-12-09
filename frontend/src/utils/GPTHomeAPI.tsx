@@ -1,4 +1,5 @@
 import { openAILlms } from './DefaultState'
+import { rememberModelCatalog } from './ModelCatalog'
 
 // Shared auth header helper (mirrors SettingsAPI.tsx)
 export const getAuthHeader = (frontendSettings: any): string => {
@@ -20,20 +21,19 @@ export const fetchAndRegisterOllamaModels = async (
 	frontendSettings: any,
 	signal?: AbortSignal
 ): Promise<string[]> => {
-	if (frontendSettings?.model_provider === 'openai') return [...openAILlms]
+	if (frontendSettings?.model_provider === 'openai') {
+		rememberModelCatalog({ provider: 'openai', models: [] })
+		return [...openAILlms]
+	}
 	let llms: string[] = []
 	try {
-		let data: { models: any[] }
-		if (window.electronAPI?.isDesktop) {
-			data = await window.electronAPI.getOllamaStatus()
-		} else {
-			const response = await fetch(`${window.mygptRuntimeConfig.ollamaApiUrl}api/tags`, {
-				method: 'GET',
-				signal,
-			})
-			if (!response.ok) throw new Error('Unable to list Ollama models')
-			data = await response.json()
-		}
+		const response = await fetch(`${window.mygptRuntimeConfig.backendApiUrl}api/get_ollama_models/`, {
+			method: 'POST',
+			signal,
+		})
+		if (!response.ok) throw new Error('Unable to list models')
+		const data: { provider?: string; models: any[] } = await response.json()
+		rememberModelCatalog(data)
 
 		llms = [...new Set<string>(data.models
 			.filter((model: any) => (model.details?.quantization_level ?? model.quantization_level) !== 'F16')

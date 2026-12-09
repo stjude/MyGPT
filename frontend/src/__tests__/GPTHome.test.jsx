@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import GPTHome from '../components/GPTHome'
 import defaultSettings from '../utils/DefaultState'
 import * as GPTHomeAPI from '../utils/GPTHomeAPI'
+import { directChatDataset, translationModel } from '../utils/ModelCatalog'
 import { OllamaDirectGenerateStream } from '../utils/OllamaGenerate'
 import '../__mocks__/intersectObserverMock'
 
@@ -227,13 +228,15 @@ describe('GPTHome', () => {
     const fetch = globalThis.fetch
     window.electronAPI = {isDesktop: true, getOllamaStatus: vi.fn()}
     globalThis.fetch = vi.fn().mockResolvedValue({ok: true, json: async () => ({
-      models: [{name: 'Qwen/Test-Model', size: 0, quantization_level: 'unknown'}],
+      models: [{name: 'Qwen/Test-Model', size: 0, quantization_level: 'unknown', direct_chat_dataset: 'safe_direct_chat'}],
       provider: 'vllm', supports_pull: false,
     })})
     try {
       expect(await fetchAndRegisterOllamaModels(null)).toEqual(['Qwen/Test-Model'])
       expect(window.electronAPI.getOllamaStatus).not.toHaveBeenCalled()
       expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/get_ollama_models/'), expect.objectContaining({method: 'POST'}))
+      expect(directChatDataset('Qwen/Test-Model')).toBe('safe_direct_chat')
+      expect(translationModel('Qwen/Test-Model')).toBe('Qwen/Test-Model')
     } finally { window.electronAPI = electronAPI; globalThis.fetch = fetch }
   })
 

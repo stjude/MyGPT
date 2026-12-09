@@ -3,6 +3,7 @@ import { readModelResponse } from '../utils/ModelResponse'
 import { fetchAndRegisterOllamaModels } from '../utils/GPTHomeAPI'
 import { fetchAndRegisterOllamaModels as fetchSettingsModels } from '../utils/SettingsAPI'
 import { OllamaChatStreamWithToolSupport } from '../utils/OllamaChat'
+import { rememberModelCatalog, translationModel } from '../utils/ModelCatalog'
 import defaultSettings, { isOpenAIModel, applyModelProvider, openAIEmbeddingModels } from '../utils/DefaultState'
 
 afterEach(() => {
@@ -66,7 +67,9 @@ describe('OpenAI model responses', () => {
 	it('does not contact Ollama when OpenAI is enabled', async () => {
 		const fetch = vi.fn().mockResolvedValue(Response.json({ settings: { model_provider: 'openai' } }))
 		vi.stubGlobal('fetch', fetch)
+		rememberModelCatalog({ provider: 'ollama', models: [] })
 		expect(await fetchAndRegisterOllamaModels({ model_provider: 'openai' })).toEqual(['gpt-6-luna'])
+		expect(translationModel('gpt-6-luna')).toBe('gpt-6-luna')
 		expect(fetch).not.toHaveBeenCalled()
 		expect(await fetchSettingsModels(null, false)).toEqual({
 			llms: ['gpt-6-luna'], llm: 'gpt-6-luna',
