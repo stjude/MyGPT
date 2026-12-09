@@ -31,6 +31,7 @@ urlpatterns = [
 	path('api/add_ollama_models/', apis.add_ollama_models, name='add_ollama_models'),
 	path('api/add_embedding_models/', apis.add_embedding_models, name='add_embedding_models'),
 	path('api/frontend_settings/', apis.get_frontend_settings, name='frontend_settings'),
+	path('api/openai_status/', apis.get_openai_status, name='openai_status'),
 	path('api/add_demo_library/', apis.add_demo_dataset_api, name='add_demo_dataset'),
 	path('api/add_video_library/', apis.add_video_library, name='add_video_library'),
 	path('api/get_vector_embeddings/', apis.get_vector_embeddings, name='get_vector_embeddings'),

@@ -1,4 +1,5 @@
-import {readModelStream} from './ModelStream'
+import { readModelResponse } from './ModelResponse'
+
 export const  OllamaDirectGenerateStream = async (
 	llm:string, 
 	question:string, systemPrompt:string, addToolsPromt:boolean, mcpResponse:string, 
@@ -19,7 +20,7 @@ export const  OllamaDirectGenerateStream = async (
 	})
 	
 	const response = await fetch(`${window.mygptRuntimeConfig.backendApiUrl}api/ollama_generate/`, {body, method: 'POST'})
-	return (await readModelStream(response, setAnswer, setThought)).answerReceived
+	return (await readModelResponse(response, true, setAnswer, setThought)).answerReceived
 }
 
 export const OllamaDirectGenerateNoStream = async (
@@ -41,21 +42,8 @@ export const OllamaDirectGenerateNoStream = async (
 		}
 	})
 	
-	let content = ''
-	// let thought = ''
-	let answerReceived = false
 	const response = await fetch(`${window.mygptRuntimeConfig.backendApiUrl}api/ollama_generate/`, {body, method: 'POST'})
-	const data = await response.json()
-	if (!response.ok || data.error) throw new Error(data.error_message || 'Model request failed')
-	if (data.response) {
-		content = data.response
-		answerReceived = true
-	}
-	if (setThought && data.thinking){
-		setThought(data.thinking)
-	}
-	setAnswer(content)
-	return answerReceived
+	return (await readModelResponse(response, false, setAnswer, setThought)).answerReceived
 }
 
 

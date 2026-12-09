@@ -12,6 +12,7 @@ import {
     Node,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import './Flow/flow-theme.css';
 import { UploadNode, ChunkingNode, EmbeddingModelNode, BM25Node, RerankerNode, UploadButtonNode } from './Flow/StageOne';
 // import DottedEdge from './Flow/DottedEdge';
 import { ReactNode } from 'react';
@@ -33,13 +34,13 @@ const nodeTypes = {
 // };
 
 const dashedEdgeStyle: React.CSSProperties = {
-    stroke: '#888',
+    stroke: 'var(--flow-muted)',
     strokeWidth: 1,
     strokeDasharray: '5 5',
 };
 
 const defaultEdgeStyle: React.CSSProperties = {
-    stroke: '#333',
+    stroke: 'var(--flow-edge)',
     strokeWidth: 1.5,
     strokeDasharray: undefined,
 };
@@ -251,7 +252,6 @@ const initialEdges = [
         animated: false,
         markerEnd: {
             type: 'arrowclosed',
-            color: '#333',
         },
         style: defaultEdgeStyle
     },
@@ -263,7 +263,6 @@ const initialEdges = [
         animated: false,
         markerEnd: {
             type: 'arrowclosed',
-            color: '#333',
         },
         style: defaultEdgeStyle
 
@@ -276,7 +275,6 @@ const initialEdges = [
         animated: false,
         markerEnd: {
             type: 'arrowclosed',
-            color: '#333',
         },
         style: defaultEdgeStyle
     },
@@ -290,7 +288,6 @@ const initialEdges = [
         animated: false,
         markerEnd: {
             type: 'arrowclosed',
-            color: '#333',
         },
         style: defaultEdgeStyle
     },
@@ -303,7 +300,6 @@ const initialEdges = [
         animated: false,
         markerEnd: {
             type: 'arrowclosed',
-            color: '#333',
         },
         style: defaultEdgeStyle
     },
@@ -316,7 +312,6 @@ const initialEdges = [
         animated: false,
         markerEnd: {
             type: 'arrowclosed',
-            color: '#333',
         },
         style: defaultEdgeStyle
     }
@@ -435,7 +430,6 @@ const FlowUpload = (props: {
                                 animated: false,
                                 markerEnd: {
                                     type: 'arrowclosed',
-                                    color: '#333',
                                 },
                                 style: defaultEdgeStyle,
                             });
@@ -450,7 +444,6 @@ const FlowUpload = (props: {
                                 animated: false,
                                 markerEnd: {
                                     type: 'arrowclosed',
-                                    color: '#333',
                                 },
                                 style: nextStyle,
                             });
@@ -512,7 +505,6 @@ const FlowUpload = (props: {
                             animated: false,
                             markerEnd: {
                                 type: 'arrowclosed',
-                                color: '#333',
                             },
                             style: nextStyle,
                         }
@@ -540,6 +532,9 @@ const FlowUpload = (props: {
 
     const onNodeClick = (event: React.MouseEvent, node: FlowNode) => {
         if (node.type === 'uploadButtonNode') {
+            setShowSuccess(false)
+            setShowError(false)
+            setShowErrorMessage('')
             if (props.currentSettings.libraryName) {
                 setFormValidation(true)
                 uploadLibrary()
@@ -623,6 +618,9 @@ const FlowUpload = (props: {
                                         } else if (update.type === 'done') {
                                             setUploadProgress(100)
                                             setUploadStage('completed')
+                                            setFormValidation(false)
+                                            setShowError(false)
+                                            setShowErrorMessage('')
                                             // Clear localStorage and form data
                                             localStorage.removeItem('upUploadNodeState')
                                             const emptyDocs = Array.from(Array(40).keys()).map(() => ({ title: '', file: null }))
@@ -661,14 +659,14 @@ const FlowUpload = (props: {
     }
 
     return (
-        <div className="px-4 py-4" style={{ width: '100%', height: '88%' }}>
+        <div className="flow-theme px-4 py-4" style={{ width: '100%', height: '88%' }}>
             {showSuccess ?
                 <div className='flex justify-start'>
-                    <div className='text-nav dark:text-nav-dark p-1 text-sm bg-green-200 rounded-md'>Library uploaded successfully</div>
+                    <div className='text-nav p-1 text-sm bg-green-200 rounded-md'>Library uploaded successfully</div>
                 </div> :
                 addLibrary && !showSuccess ?
                     <div className='flex flex-col justify-start gap-2'>
-                        <div className='text-nav dark:text-nav-dark p-1 text-sm bg-orange-200 rounded-md'>Uploading Documents</div>
+                        <div className='text-nav p-1 text-sm bg-orange-200 rounded-md'>Uploading Documents</div>
                         <div className='flex flex-col gap-1'>
                             <div className='flex justify-between text-xs text-nav dark:text-nav-dark'>
                                 <span>{uploadStage.charAt(0).toUpperCase() + uploadStage.slice(1).replace(/_/g, ' ')}</span>
@@ -689,7 +687,7 @@ const FlowUpload = (props: {
             }
             {showError ?
                 <div className='flex justify-start'>
-                    <div className='text-nav dark:text-nav-dark p-1 text-sm bg-red-200 rounded-md'>
+                    <div className='text-nav p-1 text-sm bg-red-200 rounded-md'>
                         {showErrorMessage || 'Error uploading documents'}
                     </div>
                 </div> : <></>
@@ -702,7 +700,9 @@ const FlowUpload = (props: {
                 onEdgesChange={onEdgesChange}
                 onConnect={onConnect}
                 onNodeClick={onNodeClick}
-                defaultViewport={{ x: 0, y: 0, zoom: 0.75 }}
+                colorMode={props.currentSettings?.darkMode ? 'dark' : 'light'}
+                defaultMarkerColor='var(--flow-edge)'
+                defaultViewport={{ x: props.currentSettings?.darkMode ? 24 : 0, y: props.currentSettings?.darkMode ? 24 : 0, zoom: 0.75 }}
             >
                 <Controls showFitView={false} showInteractive={false} position='top-right' />
             </ReactFlow>

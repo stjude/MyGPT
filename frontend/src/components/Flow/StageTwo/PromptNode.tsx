@@ -72,7 +72,7 @@ const PromptNode =({ data }: any) => {
         width: 140,
         flexShrink: 0,
         whiteSpace: 'nowrap',
-        color: '#2a4759',
+        color: 'var(--flow-text)',
     };
 
     const rowStyle: React.CSSProperties = {
@@ -86,10 +86,11 @@ const PromptNode =({ data }: any) => {
         flex: 1,
         padding: '6px 8px',
         fontSize: 13,
-        border: '1px solid #ccc',
+        border: '1px solid var(--flow-border)',
         borderRadius: 6,
         boxSizing: 'border-box',
-        backgroundColor: '#fff',
+        backgroundColor: 'var(--flow-input)',
+        color: 'var(--flow-text)',
     };
 
 
@@ -99,9 +100,9 @@ const PromptNode =({ data }: any) => {
             style={{
                 width: 550,
                 // minHeight: 400,
-                border: '1px solid #ccc',
+                border: '1px solid var(--flow-border)',
                 borderRadius: 10,
-                background: '#fff',
+                background: 'var(--flow-surface)',
                 boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
                 overflow: 'hidden',
             }}
@@ -166,7 +167,7 @@ const PromptNode =({ data }: any) => {
                                         temperature: parseFloat(e.target.value),
                                     }))
                                 }
-                                className='nodrag w-80 p-1 accent-panel1 dark:accent-panel3-dark'
+                                className='nodrag w-80 p-1 accent-panel1 dark:accent-cyan-300'
                             />
                         </div>
                     </div>
@@ -187,7 +188,7 @@ const PromptNode =({ data }: any) => {
                                         top_k: parseInt(e.target.value),
                                     }))
                                 }
-                                className='nodrag w-80 p-1 accent-panel1 dark:accent-panel3-dark'
+                                className='nodrag w-80 p-1 accent-panel1 dark:accent-cyan-300'
                             />
                             <div className='flex flex-row justify-between'>
                                 <div className='text-nav dark:text-nav-dark text-sm text-center'>5</div>
@@ -213,7 +214,7 @@ const PromptNode =({ data }: any) => {
                                         top_p: parseFloat(e.target.value),
                                     }))
                                 }
-                                className='nodrag w-80 p-1 accent-panel1 dark:accent-panel3-dark'
+                                className='nodrag w-80 p-1 accent-panel1 dark:accent-cyan-300'
                             />
                             <div className='flex flex-row justify-between'>
                                 <div className='text-nav dark:text-nav-dark text-sm text-center'>0.4</div>
@@ -239,7 +240,7 @@ const PromptNode =({ data }: any) => {
                                         maximum_chunks_count: e.target.value,
                                     }))
                                 }
-                                className="nodrag w-80 p-1 accent-panel1 dark:accent-panel3-dark"
+                                className="nodrag w-80 p-1 accent-panel1 dark:accent-cyan-300"
                             />
 
                             <div className="flex flex-row justify-between">
@@ -258,7 +259,7 @@ const PromptNode =({ data }: any) => {
                         <div className='mx-4'>
                             <input type='checkbox' checked={contextParameters.no_chunk_cutoff}
                                 onChange={(e) => setContextParameters((prev: any) => ({ ...prev, no_chunk_cutoff: e.target.checked }))}
-                                className='p-1 accent-panel1 dark:accent-panel3-dark'
+                                className='nodrag p-1 accent-panel1 dark:accent-cyan-300'
                             />
                         </div>
                     </div>
