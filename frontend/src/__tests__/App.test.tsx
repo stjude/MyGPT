@@ -96,6 +96,31 @@ describe('App settings callback', () => {
     })
   })
 
+  it.each(['ollama', 'openai', 'vllm'])('keeps a failed catalog refresh empty through App until %s discovery recovers', async provider => {
+    await renderApp(provider)
+    const model = 'Qwen/Test-Model'
+    act(() => latestProps().settingsCallback({
+      ...latestProps().currentSettings, llms: [model], selectedLlm: model,
+    }))
+    expect(latestProps().currentSettings.selectedLlm).toBe(model)
+
+    act(() => latestProps().settingsCallback({
+      ...latestProps().currentSettings, llms: [], selectedLlm: '',
+    }))
+    expect(latestProps().currentSettings).toMatchObject({
+      llm_provider: provider, llms: [], selectedLlm: '', defaultLlm: '',
+    })
+    act(() => latestProps().settingsCallback(settings => ({ ...settings, temperature: 0.7 })))
+    expect(latestProps().currentSettings).toMatchObject({ llms: [], selectedLlm: '', defaultLlm: '' })
+
+    act(() => latestProps().settingsCallback({
+      ...latestProps().currentSettings, llms: [model], selectedLlm: model,
+    }))
+    expect(latestProps().currentSettings).toMatchObject({
+      llm_provider: provider, llms: [model], selectedLlm: model,
+    })
+  })
+
   it.each(['ollama', 'openai-responses'])('resolves batched functional updates against current state in %s mode', async provider => {
     await renderApp(provider)
     const { settingsCallback, currentSettings } = latestProps()

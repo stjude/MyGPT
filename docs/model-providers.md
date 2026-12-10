@@ -240,7 +240,9 @@ including OpenAI-named models, even when `OPENAI_API_KEY` is retained. The
 frontend uses the backend-resolved `settings.llm_provider`:
 it discovers the configured server's catalog rather than forcing `gpt-6-luna`,
 and keeps served IDs such as `gpt-6-luna` and `openai:custom-model` unchanged.
-An empty catalog does not select a model from another provider.
+An empty or failed catalog refresh does not select a model from another provider.
+Question submission is disabled until discovery succeeds and a model is available;
+reopen Settings to retry the model list.
 
 The `api/frontend_settings/` response always includes two independent fields:
 

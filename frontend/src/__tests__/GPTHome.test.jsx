@@ -5,6 +5,7 @@ import defaultSettings from '../utils/DefaultState'
 import * as GPTHomeAPI from '../utils/GPTHomeAPI'
 import { directChatDataset, translationModel } from '../utils/ModelCatalog'
 import { OllamaDirectGenerateStream } from '../utils/OllamaGenerate'
+import { OllamaDirectChatStream } from '../utils/OllamaChat'
 import '../__mocks__/intersectObserverMock'
 
 vi.mock('../utils/GPTHomeAPI', () => ({
@@ -20,6 +21,11 @@ vi.mock('../utils/GPTHomeAPI', () => ({
 vi.mock('../utils/OllamaGenerate', () => ({
   OllamaDirectGenerateStream: vi.fn(),
   OllamaDirectGenerateNoStream: vi.fn(),
+}))
+
+vi.mock('../utils/OllamaChat', () => ({
+  OllamaDirectChatStream: vi.fn().mockResolvedValue({ content: '', answerReceived: false }),
+  OllamaChatStreamWithToolSupport: vi.fn(),
 }))
 
 vi.mock('react-pdf', () => ({
@@ -131,6 +137,40 @@ describe('GPTHome', () => {
   it('renders question input with default placeholder', () => {
     renderGPTHome()
     expect(screen.getByPlaceholderText(/Type your question here/i)).toBeInTheDocument()
+  })
+
+  it.each([false, true])('blocks submission with an empty catalog until discovery recovers (direct chat=%s)', async directChat => {
+    const view = renderGPTHome({ llms: [], selectedLlm: '', answerWithoutContext: directChat })
+    const input = screen.getByPlaceholderText(/Type your question here/i)
+    const send = screen.getByRole('button', { name: 'Send question' })
+    expect(send).toBeDisabled()
+    expect(screen.getByRole('alert')).toHaveTextContent('No generation model is available')
+    fireEvent.change(input, { target: { value: 'A question' } })
+    fireEvent.keyUp(input, { key: 'Enter', keyCode: 13 })
+    fireEvent.click(send)
+    expect(GPTHomeAPI.fetchContext).not.toHaveBeenCalled()
+    expect(OllamaDirectGenerateStream).not.toHaveBeenCalled()
+    expect(OllamaDirectChatStream).not.toHaveBeenCalled()
+
+    view.rerender(<GPTHome
+      currentSettings={{
+        ...defaultSettings, llms: ['Qwen/Test-Model'], selectedLlm: 'Qwen/Test-Model',
+        answerWithoutContext: directChat,
+      }}
+      frontendSettings={default_frontend_settings}
+      settingsCallback={vi.fn()}
+      user={{ user_email: '', otherRoles: [] }}
+    />)
+    expect(send).toBeEnabled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    fireEvent.click(send)
+    if (directChat) {
+      await waitFor(() => expect(OllamaDirectChatStream).toHaveBeenCalled())
+      expect(JSON.parse(OllamaDirectChatStream.mock.calls[0][0]).model).toBe('Qwen/Test-Model')
+    } else {
+      await waitFor(() => expect(OllamaDirectGenerateStream).toHaveBeenCalled())
+      expect(OllamaDirectGenerateStream.mock.calls.every(call => call[0] === 'Qwen/Test-Model')).toBe(true)
+    }
   })
 
   it('shows login prompt in question area when chat requires login', () => {

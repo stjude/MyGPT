@@ -25,7 +25,8 @@ function GPTHome(props:{
 	frontendSettings: any,
 	user: any
 }){
-	const [llms, setLlms] = useState<any[]>([])
+	const llms = props.currentSettings.llms
+	const hasGenerationModel = Boolean(props.currentSettings.selectedLlm) && llms.length > 0
 	const [selectedDataset, setSelectedDataset] = useState(props.currentSettings.selectedDataset)
 	const [DatasetLanguage, setDatasetLanguage] = useState(props.currentSettings.DatasetLanguage)
 	const [translatedQuery, setTranslatedQuery] = useState('')
@@ -242,7 +243,6 @@ function GPTHome(props:{
 		fetchAndRegisterOllamaModels(props.frontendSettings, controller.signal)
 			.then(llms => {
 				if (!isMounted) return
-				setLlms(llms)
 				if (!llms.includes(props.currentSettings.selectedLlm)
 					|| llms.length !== props.currentSettings.llms.length
 					|| llms.some((model, index) => model !== props.currentSettings.llms[index])) {
@@ -431,7 +431,7 @@ function GPTHome(props:{
 	
 	// get context from the backend vector database
 	useEffect(()=>{
-		if (answerWithoutContext) return
+		if (answerWithoutContext || !hasGenerationModel) return
 		// setAnswers([])
 		// setSourceReceived(false)
 		const contextRequestBody = { 
@@ -548,7 +548,7 @@ function GPTHome(props:{
 
 	// get answer from the ollama
 	useEffect(()=>{
-		if (answerWithoutContext) return
+		if (answerWithoutContext || !hasGenerationModel) return
 		const question =  query[query.length-1] && query[query.length-1].question ? query[query.length-1].question.replaceAll('"',"'") : ''
 		const systemPrompt = props.currentSettings.system_prompt + context
 		
@@ -584,7 +584,7 @@ function GPTHome(props:{
 
 	// get null answer from ollama without context 
 	useEffect(()=>{
-		if (answerWithoutContext) return
+		if (answerWithoutContext || !hasGenerationModel) return
 		const question =  query[query.length-1] && query[query.length-1].question ? query[query.length-1].question.replaceAll('"',"'") : ''
 		const systemPrompt = props.currentSettings.direct_chat_system_prompt
 		
@@ -616,7 +616,7 @@ function GPTHome(props:{
 
 	// get translated query if dataset language is different than english
 	useEffect(()=>{
-		if (answerWithoutContext) return
+		if (answerWithoutContext || !hasGenerationModel) return
 		if (DatasetLanguage === 'english' || DatasetLanguage === '') {
 			setTranslatedQuery('')
 			return
@@ -646,7 +646,7 @@ function GPTHome(props:{
 
 	// get translated answer if dataset language is different than english
 	useEffect(()=>{
-		if (answerWithoutContext) return
+		if (answerWithoutContext || !hasGenerationModel) return
 		if (!answerReceived || answer.length === 0) return
 		if (DatasetLanguage === 'english' || DatasetLanguage === '') {
 			setTranslatedAnswer('')
@@ -740,7 +740,7 @@ function GPTHome(props:{
 
 	// get answer from ollama without context while chatting to LLM without documents
 	useEffect(()=>{
-		if (!answerWithoutContext) return
+		if (!answerWithoutContext || !hasGenerationModel) return
 		const messages:any = []
 		if (query.length && query.length !== answers.length){
 			for (let i=0; i<query.length; i++){
@@ -1131,6 +1131,7 @@ function GPTHome(props:{
 							props.settingsCallback({...props.currentSettings, selectedLlm: e.target.value})
 					}}
 					>
+						{!hasGenerationModel && <option value=''>No models available</option>}
 						{llms.map((model:any) => {
 							return (
 								<option key={model} value={model}>{model}</option>
@@ -1165,7 +1166,7 @@ function GPTHome(props:{
 							}}
 							onKeyUp={
 								(e:any)=>{
-									if (e.keyCode === 13){
+									if (e.keyCode === 13 && hasGenerationModel){
 										setThought('')
 										setNullThought('')
 										setQuery((prevQuery:any)=>[...prevQuery, 
@@ -1178,8 +1179,9 @@ function GPTHome(props:{
 						</textarea>
 					}
 					<button 
+						aria-label='Send question'
 						className='p-4 mx-2 my-auto bg-white hover:bg-bsk_dark_blue dark:bg-stjude dark:text-white text-bsk_dark_blue font-semibold hover:text-white py-2 px-3 hover:border-transparent rounded-full shadow-md hover:shadow-lg outline-none focus:outline-none h-12'
-						disabled={props.frontendSettings && props.frontendSettings.disable_chat_without_login && !props.currentSettings.loggedin}
+						disabled={!hasGenerationModel || (props.frontendSettings && props.frontendSettings.disable_chat_without_login && !props.currentSettings.loggedin)}
 						onClick={() => {
 							setThought('')
 							setNullThought('')
@@ -1193,6 +1195,7 @@ function GPTHome(props:{
 						<p className='inline-block ml-2'><PaperAirplaneIcon className='w-6 h-6 inline-block'/></p>
 					</button>
 				</div>
+				{!hasGenerationModel && <div role='alert' className='text-sm text-nav dark:text-nav-dark px-4'>No generation model is available. Refresh the model list in Settings before asking a question.</div>}
 				{ props.currentSettings && props.currentSettings.answerWithoutContext && (props.currentSettings.selectedLlm === 'llama3.2-vision:latest' || props.currentSettings.selectedLlm.toLowerCase() === 'gemma3:27b') ?
 					<div className='flex flex-row w-40 mx-4'>
 					{/* attachment button for images */}

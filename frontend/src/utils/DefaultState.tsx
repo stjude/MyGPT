@@ -135,7 +135,7 @@ export const applyModelProvider = (
 	const compatible = llmProvider === 'openai' || llmProvider === 'vllm'
 	const llms = openai ? [...openAILlms] : (Array.isArray(settings.llms) ? settings.llms : [settings.llms])
 		.filter(model => compatible || !isOpenAIModel(model))
-	const fallbackLlm = openai ? openAILlms[0] : compatible ? (llms[0] || '') : defaultLlm
+	const fallbackLlm = llms[0] || ''
 	const availableEmbeddings = getEmbeddingModels({
 		embedding_provider: embeddingProvider,
 		embedding_models: settings.embedding_models,
@@ -147,9 +147,9 @@ export const applyModelProvider = (
 		...settings,
 		llm_provider: llmProvider,
 		embedding_provider: embeddingProvider,
-		llms: llms.length || compatible ? llms : [fallbackLlm],
+		llms,
 		defaultLlm: fallbackLlm,
-		selectedLlm: (openai || compatible ? llms.includes(settings.selectedLlm) : Boolean(settings.selectedLlm) && !isOpenAIModel(settings.selectedLlm)) ? settings.selectedLlm : fallbackLlm,
+		selectedLlm: llms.includes(settings.selectedLlm) ? settings.selectedLlm : fallbackLlm,
 		embedding_models: embeddingModels,
 		configuredEmbeddingModel,
 		defaultEmbeddingModel: fallbackEmbedding,
