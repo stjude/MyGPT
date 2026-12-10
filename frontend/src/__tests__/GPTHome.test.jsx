@@ -5,7 +5,7 @@ import defaultSettings from '../utils/DefaultState'
 import * as GPTHomeAPI from '../utils/GPTHomeAPI'
 import { directChatDataset, translationModel } from '../utils/ModelCatalog'
 import { OllamaDirectGenerateStream } from '../utils/OllamaGenerate'
-import { OllamaDirectChatStream } from '../utils/OllamaChat'
+import { OllamaDirectChatStream, OllamaChatStreamWithToolSupport } from '../utils/OllamaChat'
 import '../__mocks__/intersectObserverMock'
 
 vi.mock('../utils/GPTHomeAPI', () => ({
@@ -56,10 +56,16 @@ describe('GPTHome', () => {
     GPTHomeAPI.addDemoLibraryRequest.mockResolvedValue({})
     GPTHomeAPI.fetchContext.mockResolvedValue({ relevance_score: 0, context: '', sources: [] })
     GPTHomeAPI.saveAnswer.mockResolvedValue({ relevance_score: 0, hallucination_index_by_ml: 0 })
+    OllamaDirectChatStream.mockReset().mockResolvedValue({ content: '', answerReceived: false })
+    OllamaChatStreamWithToolSupport.mockReset()
     OllamaDirectGenerateStream.mockImplementation(async (_model, question, _prompt, _tools, _response, _temperature, _topK, _topP, setAnswer) => {
       setAnswer(`Answer to ${question}`)
       return true
     })
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
   })
 
   const renderGPTHome = (overrides = {}, frontendOverrides = {}) => {
@@ -127,6 +133,110 @@ describe('GPTHome', () => {
     fireEvent.keyUp(input, {key: 'Enter', keyCode: 13})
     expect(await screen.findByRole('alert')).toHaveTextContent('Model generation failed')
     expect(GPTHomeAPI.saveAnswer).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { priorTurn: false, withTools: false }, { priorTurn: true, withTools: false },
+    { priorTurn: false, withTools: true }, { priorTurn: true, withTools: true },
+  ])('retries failed partial direct-chat turns without corrupting history (prior=$priorTurn, tools=$withTools)', async ({ priorTurn, withTools }) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const chat = withTools ? OllamaChatStreamWithToolSupport : OllamaDirectChatStream
+    chat.mockImplementation(async (body, setAnswer) => {
+      const content = `Answer to ${JSON.parse(body).messages.at(-1).content}`
+      setAnswer(content)
+      return { content, answerReceived: true }
+    })
+    const tool = { name: 'lookup', inputSchema: { properties: {} } }
+    renderGPTHome({
+      answerWithoutContext: true, selectedLlm: 'gpt-oss:20b', llms: ['gpt-oss:20b'],
+      ...(withTools ? { MCPTools: [tool], MCP_tools: [tool], MCPClient: {} } : {}),
+    })
+    const input = screen.getByPlaceholderText(/Type your question here/i)
+    const send = screen.getByRole('button', { name: 'Send question' })
+    const ask = question => {
+      fireEvent.change(input, { target: { value: question } })
+      fireEvent.click(send)
+    }
+    if (priorTurn) {
+      ask('Earlier question')
+      await waitFor(() => expect(GPTHomeAPI.saveAnswer).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(send).toBeEnabled())
+    }
+    chat.mockImplementationOnce(async (...args) => {
+      args[1]('Failed partial answer')
+      args[withTools ? 6 : 2]?.('Failed partial reasoning')
+      throw new Error('Stream interrupted')
+    })
+    ask('Retry this question')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Stream interrupted')
+    expect(GPTHomeAPI.saveAnswer).toHaveBeenCalledTimes(priorTurn ? 1 : 0)
+    expect(send).toBeDisabled()
+    fireEvent.change(input, { target: { value: 'Do not queue another turn' } })
+    fireEvent.keyUp(input, { key: 'Enter', keyCode: 13 })
+    expect(chat).toHaveBeenCalledTimes(priorTurn ? 2 : 1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry answer' }))
+    await waitFor(() => expect(GPTHomeAPI.saveAnswer).toHaveBeenCalledTimes(priorTurn ? 2 : 1))
+    expect(GPTHomeAPI.saveAnswer).toHaveBeenLastCalledWith(expect.objectContaining({
+      question_text: 'Retry this question', answer_text: 'Answer to Retry this question',
+    }), expect.anything())
+    await waitFor(() => expect(send).toBeEnabled())
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByText('Failed partial answer')).not.toBeInTheDocument()
+    expect(screen.queryByText('Failed partial reasoning')).not.toBeInTheDocument()
+    ask('Following question')
+    await waitFor(() => expect(chat).toHaveBeenCalledTimes(priorTurn ? 4 : 3))
+    expect(JSON.parse(chat.mock.lastCall[0]).messages).toEqual([
+      ...(priorTurn ? [
+        { role: 'user', content: 'Earlier question', images: [] },
+        { role: 'assistant', content: 'Answer to Earlier question' },
+      ] : []),
+      { role: 'user', content: 'Retry this question', images: [] },
+      { role: 'assistant', content: 'Answer to Retry this question' },
+      { role: 'user', content: 'Following question', images: [] },
+    ])
+  })
+
+  it('offers recovery when a direct-chat request completes without an answer', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    renderGPTHome({ answerWithoutContext: true })
+    const input = screen.getByPlaceholderText(/Type your question here/i)
+    fireEvent.change(input, { target: { value: 'A question' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send question' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Model returned no answer')
+    expect(screen.getByRole('button', { name: 'Retry answer' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Start a new Chat' })).toBeEnabled()
+    expect(GPTHomeAPI.saveAnswer).not.toHaveBeenCalled()
+  })
+
+  it('can reset a failed first direct-chat turn and start a fresh conversation', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    OllamaDirectChatStream.mockImplementationOnce(async (_body, setAnswer) => {
+      setAnswer('Failed partial answer')
+      throw new Error('Stream interrupted')
+    }).mockImplementation(async (_body, setAnswer) => {
+      setAnswer('Fresh answer')
+      return { content: 'Fresh answer', answerReceived: true }
+    })
+    renderGPTHome({ answerWithoutContext: true })
+    const input = screen.getByPlaceholderText(/Type your question here/i)
+    const send = screen.getByRole('button', { name: 'Send question' })
+    fireEvent.change(input, { target: { value: 'Failed question' } })
+    fireEvent.click(send)
+    await screen.findByRole('alert')
+    fireEvent.click(screen.getByRole('button', { name: 'Start a new Chat' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByText('Failed question')).not.toBeInTheDocument()
+    expect(send).toBeEnabled()
+    fireEvent.change(input, { target: { value: 'Fresh question' } })
+    fireEvent.click(send)
+    await waitFor(() => expect(GPTHomeAPI.saveAnswer).toHaveBeenCalledTimes(1))
+    expect(JSON.parse(OllamaDirectChatStream.mock.lastCall[0])).toMatchObject({
+      new_conversation: true, messages: [{ role: 'user', content: 'Fresh question', images: [] }],
+    })
+    expect(GPTHomeAPI.saveAnswer).toHaveBeenCalledWith(expect.objectContaining({
+      question_text: 'Fresh question', answer_text: 'Fresh answer',
+    }), expect.anything())
   })
 
   it('renders current library controls', () => {

@@ -307,6 +307,11 @@ or a failed second connection. MyGPT reports an error rather than saving a
 truncated answer as complete. Increase the output budget or shorten the input
 as appropriate; increasing the budget does not resolve content filtering.
 
+If a direct-chat stream fails, its partial text is not saved or included in
+completed conversation history. Use **Retry answer** to retry that question
+with the completed history, or **Start a new Chat** to discard the conversation,
+including a failed first turn. Retry may run the selected MCP tools again.
+
 Embeddings can independently use TEI or another OpenAI-compatible server; see
 [embedding configuration](../backend/README.md#openai-compatible-embeddings-tei-or-vllm).
 Rerankers retain their existing configuration. Document context is

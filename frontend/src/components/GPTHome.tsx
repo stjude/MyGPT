@@ -50,7 +50,6 @@ function GPTHome(props:{
 		console.error('Model generation failed', error)
 		setGenerationError(error instanceof Error ? error.message : 'Model generation failed')
 	}
-	useEffect(() => { setGenerationError('') }, [query, props.currentSettings.selectedLlm])
 	const [minimizedThinking, setMinimizedThinking] = useState(false)
 	const [nullAnswer, setNullAnswer] = useState<any>('')
 	const [nullThought, setNullThought] = useState<any>('')
@@ -117,11 +116,13 @@ function GPTHome(props:{
 		return renderers
 	}, [highlightsByPage, numPages])
 	const [mediaLoadError, setMediaLoadError] = useState('')
-	const [modelError, setModelError] = useState('')
-	const handleModelError = (error:any) => setModelError(error?.message || 'Model request failed')
-	useEffect(() => { setModelError('') }, [query])
 	const ConfidenceScoreColor = scaleSequential().domain([0, 100]).interpolator(interpolateRdYlGn)
 	const [answerWithoutContext, setAnswerWithoutContext] = useState(props.currentSettings.answerWithoutContext)
+	const [directChatAttempt, setDirectChatAttempt] = useState(0)
+	const directChatPending = answerWithoutContext && (query.length > answers.length || Boolean(answer) || Boolean(answerReceived))
+	useEffect(() => {
+		if (!answerWithoutContext) setGenerationError('')
+	}, [query, props.currentSettings.selectedLlm, answerWithoutContext])
 	const [addDemoLibrary, setAddDemoLibrary] = useState(false)
 	const [imageAttachment, setImageAttachment] = useState<any[]>([])
 	const [imageBase64, setImageBase64] = useState<any[]>([])
@@ -740,7 +741,7 @@ function GPTHome(props:{
 
 	// get answer from ollama without context while chatting to LLM without documents
 	useEffect(()=>{
-		if (!answerWithoutContext || !hasGenerationModel) return
+		if (!answerWithoutContext || !hasGenerationModel || generationError) return
 		const messages:any = []
 		if (query.length && query.length !== answers.length){
 			for (let i=0; i<query.length; i++){
@@ -782,6 +783,7 @@ function GPTHome(props:{
 			// fetch using async await
 			const postData = async () => {
 				const data = await OllamaDirectChatStream(body, setAnswer, isThinkStepSupported ? setThought : null)
+				if (!data.answerReceived) throw new Error('Model returned no answer')
 				let answerReceived = data.answerReceived
 				setAnswerReceived(answerReceived)
 			}
@@ -795,12 +797,13 @@ function GPTHome(props:{
 				let stream = true
 				let returnToolResponse = false
 				const data = await OllamaChatStreamWithToolSupport(body, setAnswer, props.currentSettings.MCPTools, props.currentSettings.MCPClient, stream, returnToolResponse, isThinkStepSupported ? setThought : null)
+				if (!data.answerReceived) throw new Error('Model returned no answer')
 				setAnswerReceived(data.answerReceived)
 			}
 			postDataWithTools().catch(reportGenerationError)
 		}
 	// eslint-disable-next-line react-hooks/exhaustive-deps
-	},[query, props.currentSettings.selectedLlm, answerWithoutContext])
+	},[query, props.currentSettings.selectedLlm, answerWithoutContext, directChatAttempt])
 
 	// save answer to backend database without context
 	useEffect(()=>{
@@ -947,6 +950,14 @@ function GPTHome(props:{
 
 
 
+	const retryDirectChat = () => {
+		setAnswer('')
+		setThought('')
+		setAnswerReceived(false)
+		setGenerationError('')
+		setDirectChatAttempt(attempt => attempt + 1)
+	}
+
 	const resetStates = () => {
 		setQuery([])
 		setAnswers([])
@@ -973,8 +984,18 @@ function GPTHome(props:{
 		setFileAttachmentType('paper_attachment')
 		setContext('')
 		setAnswer('')
+		setAnswerReceived(false)
 		setThought('')
 		setNullAnswer('')
+		setNullAnswerReceived(false)
+		setNullThought('')
+		setTranslatedQuery('')
+		setTranslatedQueryReceived(false)
+		setTranslatedAnswer('')
+		setTranslatedAnswerReceived(false)
+		setGenerationError('')
+		setSearchTerm('')
+		setDirectChatAttempt(0)
 	}
 
 	const selectedChatMode = answerWithoutContext ? 'direct_chat' : 'with_documents'
@@ -1060,7 +1081,14 @@ function GPTHome(props:{
 
 	return (
 		<div className='p-4 pt-28 pb-3 bg-gray-200 dark:bg-neutral-800 max-w-[2000px] w-full mx-auto flex-1 min-h-0 flex flex-col overflow-hidden'>
-			{generationError && <div role='alert' className='p-3 mb-2 rounded bg-red-100 text-red-800'>{generationError}</div>}
+			{generationError && <div role='alert' className='p-3 mb-2 rounded bg-red-100 text-red-800'>
+				{generationError}
+				{answerWithoutContext && query.length > answers.length && <button
+					className='ml-3 px-2 py-1 rounded bg-white disabled:opacity-50'
+					disabled={!hasGenerationModel}
+					onClick={retryDirectChat}
+				>Retry answer</button>}
+			</div>}
 			<div className='flex-1 min-h-0 flex w-full items-stretch overflow-hidden'>
 			{/* Panel for Chat */}
 			{!answerWithoutContext && panelCollapsed.left ? (
@@ -1105,10 +1133,10 @@ function GPTHome(props:{
 				<div className='text-sm text-nav my-2 dark:text-nav-dark'>
 					{ answerWithoutContext ? 'Ask any question to the selected LLM. The LLM will answer based on its pre-existing knowledge.' : 
 						'Ask a question about a paper or a topic from your publication library. We will try to answer it using the GPT models.'}</div>
-				{ answers.length && answers[answers.length-1].response ?
+				{ generationError || (answers.length && answers[answers.length-1].response) ?
 					<div className='p-1 mx-4 flex justify-center'>
-						<button className={'px-2 py-1 mx-4 my-auto bg-white dark:bg-panel3-dark dark:text-nav-dark text-sm hover:bg-bsk_dark_blue text-bsk_dark_blue font-semibold hover:text-white hover:border-transparent rounded-full shadow-md hover:shadow-lg outline-none focus:outline-none' + (answers.length && answers[answers.length-1].response ? '':' opacity-50 cursor-not-allowed')} 
-							disabled={answers.length && answers[answers.length-1].response ? false : true}
+						<button className='px-2 py-1 mx-4 my-auto bg-white dark:bg-panel3-dark dark:text-nav-dark text-sm hover:bg-bsk_dark_blue text-bsk_dark_blue font-semibold hover:text-white hover:border-transparent rounded-full shadow-md hover:shadow-lg outline-none focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed'
+							disabled={answerWithoutContext && query.length > answers.length && !generationError}
 							onClick={resetStates}>
 								<p className='inline-block mx-2'>
 									Start a new Chat
@@ -1166,7 +1194,7 @@ function GPTHome(props:{
 							}}
 							onKeyUp={
 								(e:any)=>{
-									if (e.keyCode === 13 && hasGenerationModel){
+									if (e.keyCode === 13 && hasGenerationModel && !directChatPending){
 										setThought('')
 										setNullThought('')
 										setQuery((prevQuery:any)=>[...prevQuery, 
@@ -1181,7 +1209,7 @@ function GPTHome(props:{
 					<button 
 						aria-label='Send question'
 						className='p-4 mx-2 my-auto bg-white hover:bg-bsk_dark_blue dark:bg-stjude dark:text-white text-bsk_dark_blue font-semibold hover:text-white py-2 px-3 hover:border-transparent rounded-full shadow-md hover:shadow-lg outline-none focus:outline-none h-12'
-						disabled={!hasGenerationModel || (props.frontendSettings && props.frontendSettings.disable_chat_without_login && !props.currentSettings.loggedin)}
+						disabled={!hasGenerationModel || directChatPending || (props.frontendSettings && props.frontendSettings.disable_chat_without_login && !props.currentSettings.loggedin)}
 						onClick={() => {
 							setThought('')
 							setNullThought('')
