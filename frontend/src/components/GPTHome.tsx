@@ -236,25 +236,27 @@ function GPTHome(props:{
 
 	// get llms from backend
 	useEffect(()=>{
-		if (!props.frontendSettings.model_provider) return
+		if (!props.frontendSettings.llm_provider) return
 		let isMounted = true
 		const controller = new AbortController()
-		fetchAndRegisterOllamaModels({ ...props.frontendSettings, model_provider: props.currentSettings.model_provider }, controller.signal)
+		fetchAndRegisterOllamaModels(props.frontendSettings, controller.signal)
 			.then(llms => {
 				if (!isMounted) return
 				setLlms(llms)
-				if (!llms.includes(props.currentSettings.selectedLlm)) {
+				if (!llms.includes(props.currentSettings.selectedLlm)
+					|| llms.length !== props.currentSettings.llms.length
+					|| llms.some((model, index) => model !== props.currentSettings.llms[index])) {
 					props.settingsCallback({
 						...props.currentSettings,
 						llms,
-						selectedLlm: llms[0] || '',
+						selectedLlm: llms.includes(props.currentSettings.selectedLlm) ? props.currentSettings.selectedLlm : (llms[0] || ''),
 					})
 				}
 			})
 			.catch((error) => { if (error?.name !== 'AbortError') console.error(error) })
 		return () => { isMounted = false; controller.abort() }
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	},[props.frontendSettings, props.frontendSettings.django_login, props.currentSettings.runtimeRevision, props.currentSettings.model_provider])
+	},[props.frontendSettings, props.frontendSettings.django_login, props.currentSettings.runtimeRevision, props.currentSettings.llm_provider])
 
 	// keep dataset language synced with the selected dataset
 	useEffect(() => {

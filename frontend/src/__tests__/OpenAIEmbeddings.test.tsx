@@ -20,7 +20,7 @@ describe('OpenAI embedding selection', () => {
 			<AddLibrarySettings
 				currentSettings={{
 					...defaultSettings,
-					model_provider: 'openai',
+					embedding_provider: 'openai',
 					embedding_models: ['nomic-embed-text:latest', 'text-embedding-3-small'],
 				}}
 				settingsCallback={settingsCallback}
@@ -49,7 +49,7 @@ describe('OpenAI embedding selection', () => {
 			<ReactFlowProvider>
 				<EmbeddingModelNode data={{
 					title: 'Embedding Model',
-					currentSettings: applyModelProvider(defaultSettings, 'openai'),
+					currentSettings: applyModelProvider(defaultSettings, 'ollama', '', 'openai'),
 					settingsCallback,
 				}} />
 			</ReactFlowProvider>

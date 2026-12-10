@@ -247,13 +247,18 @@ class OpenAIEmbeddingRoutingTests(TestCase):
         hosted.assert_not_called()
         self.assertEqual(EmbeddingModel.objects.count(), 1)
 
-    @patch.dict(os.environ, {**TEI_ENV, 'EMBEDDING_API_KEY': 'private-tei-key', 'LLM_PROVIDER': 'vllm'})
+    @patch.dict(os.environ, {
+        **TEI_ENV, 'EMBEDDING_API_KEY': 'private-tei-key',
+        'LLM_PROVIDER': 'vllm', 'OPENAI_API_KEY': 'test-only-key',
+    })
     def test_frontend_settings_advertises_configured_resources_without_credentials(self):
         response = APIClient().get(reverse('frontend_settings'))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['settings']['embedding_model'], TEI_ENV['EMBEDDING_MODEL'])
         self.assertEqual(response.json()['settings']['llm_provider'], 'vllm')
+        self.assertEqual(response.json()['settings']['embedding_provider'], 'openai-compatible')
         self.assertNotIn('private-tei-key', response.content.decode())
+        self.assertNotIn('test-only-key', response.content.decode())
         self.assertNotIn(TEI_ENV['EMBEDDING_BASE_URL'], response.content.decode())
 
     @patch.dict(os.environ, TEI_ENV)

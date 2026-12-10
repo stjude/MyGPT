@@ -36,7 +36,7 @@ const Footer = (props: {
 					const data = await r.json()
 					configuredProvider = data?.settings?.llm_provider === 'vllm' ? 'vllm'
 						: data?.settings?.llm_provider === 'openai' ? 'openai-compatible'
-						: data?.settings?.model_provider === 'openai' ? 'openai' : 'ollama'
+						: data?.settings?.llm_provider === 'openai-responses' ? 'openai' : 'ollama'
 					if (isMounted) setProvider(configuredProvider)
 					if (configuredProvider === 'openai') {
 						try {

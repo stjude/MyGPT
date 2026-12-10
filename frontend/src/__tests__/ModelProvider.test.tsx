@@ -10,7 +10,7 @@ import defaultSettings, { applyModelProvider, openAIEmbeddingModels } from '../u
 describe('Provider-specific model controls', () => {
 	afterEach(() => vi.unstubAllGlobals())
 
-	it.each(['openai', 'ollama'])('filters stale LLM choices and download controls in %s mode', provider => {
+	it.each(['openai-responses', 'ollama'])('filters stale LLM choices and download controls in %s mode', provider => {
 		const settings = applyModelProvider(defaultSettings, provider)
 		render(<LLMSettings
 			llms={['gpt-6-luna', 'llama3:latest']}
@@ -19,7 +19,7 @@ describe('Provider-specific model controls', () => {
 			currentSettings={settings}
 			settingsCallback={vi.fn()}
 		/>)
-		if (provider === 'openai') {
+		if (provider === 'openai-responses') {
 			expect(screen.getByText('gpt-6-luna')).toBeInTheDocument()
 			expect(screen.queryByText('llama3:latest')).not.toBeInTheDocument()
 			expect(screen.queryByText(/ready to download/i)).not.toBeInTheDocument()
@@ -29,8 +29,21 @@ describe('Provider-specific model controls', () => {
 		}
 	})
 
+	it.each(['openai', 'vllm'])('keeps served OpenAI-named choices visible for explicit %s', provider => {
+		const models = ['openai:gpt-custom', 'gpt-6-luna', 'local-llm']
+		const settings = applyModelProvider({
+			...defaultSettings, llms: models, selectedLlm: models[0],
+		}, provider, '', 'openai')
+		render(<LLMSettings
+			llms={settings.llms} llm={settings.selectedLlm} selectedLlm={settings.selectedLlm}
+			currentSettings={settings} settingsCallback={vi.fn()}
+		/>)
+		for (const model of models) expect(screen.getByText(model)).toBeInTheDocument()
+		expect(screen.queryByText(/ready to download/i)).not.toBeInTheDocument()
+	})
+
 	it('keeps hosted embedding choices while allowing independent Ollama downloads', () => {
-		const settings = applyModelProvider(defaultSettings, 'openai')
+		const settings = applyModelProvider(defaultSettings, 'openai-responses', '', 'openai')
 		render(<EmbeddingSettings
 			embeddingModels={['nomic-embed-text:latest', ...openAIEmbeddingModels]}
 			embeddingModel={settings.selectedEmbeddingModel}
@@ -65,7 +78,7 @@ describe('Provider-specific model controls', () => {
 			embeddingModels={available}
 			embeddingModel="all-MiniLM-L6-v2"
 			selectedEmbeddingModel="all-MiniLM-L6-v2"
-			currentSettings={Object.freeze({...defaultSettings, model_provider: provider})}
+			currentSettings={Object.freeze({...defaultSettings, llm_provider: provider})}
 			settingsCallback={settingsCallback}
 		/>)
 		fireEvent.click(screen.getAllByRole('button', {name: 'Download'})[0])
@@ -104,7 +117,7 @@ describe('Provider-specific model controls', () => {
 		render(<ReactFlowProvider>
 			<EmbeddingModelNode data={{
 				title: 'Embedding Model',
-				currentSettings: applyModelProvider(defaultSettings, 'openai'),
+				currentSettings: applyModelProvider(defaultSettings, 'ollama', '', 'openai'),
 				settingsCallback,
 			}} />
 		</ReactFlowProvider>)

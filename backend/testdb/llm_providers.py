@@ -19,6 +19,13 @@ def provider_name():
     return name
 
 
+def generation_provider_name():
+    name = provider_name()
+    if name == 'ollama' and os.environ.get('OPENAI_API_KEY', '').strip():
+        return 'openai-responses'
+    return name
+
+
 def valid_model_name(model):
     return (isinstance(model, str) and 0 < len(model) <= 180
             and re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.:/-]*', model) is not None

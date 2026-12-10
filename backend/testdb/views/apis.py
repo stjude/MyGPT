@@ -25,7 +25,10 @@ import queue
 import threading
 import httpx
 from ollama import Client as OllamaClient, ListResponse
-from ..llm_providers import OpenAICompatibleClient, ProviderError, provider_name, valid_model_name, direct_chat_dataset
+from ..llm_providers import (
+    OpenAICompatibleClient, ProviderError, provider_name, generation_provider_name,
+    valid_model_name, direct_chat_dataset,
+)
 from django.contrib.auth.models import User
 from .openai_client import OpenAIResponsesClient, OpenAIResponseError, is_openai_model
 
@@ -1236,7 +1239,11 @@ def get_frontend_settings(request):
         # get the latest settings
         frontend_settings = FrontEndSettings.objects.latest('saved_date_time')
         frontend_settings_obj = {
-            'model_provider': 'openai' if os.environ.get('OPENAI_API_KEY', '').strip() else 'ollama',
+            'llm_provider': generation_provider_name(),
+            'embedding_provider': (
+                'openai-compatible' if configured_embedding_model else
+                'openai' if os.environ.get('OPENAI_API_KEY', '').strip() else 'local'
+            ),
             'show_no_context_switch': frontend_settings.show_no_context_switch,
             'restriction_without_login': frontend_settings.restriction_without_login,
             'azure_login': frontend_settings.azure_login,
@@ -1245,8 +1252,6 @@ def get_frontend_settings(request):
         }
         if configured_embedding_model:
             frontend_settings_obj['embedding_model'] = configured_embedding_model
-        if provider_name() != 'ollama':
-            frontend_settings_obj['llm_provider'] = provider_name()
         return Response({'settings':frontend_settings_obj})
 
 @api_view(['GET'])
@@ -1947,5 +1952,5 @@ def ollama_pull_model(request):
 
 @api_view(['GET'])
 def llm_provider_config(request):
-    name = provider_name()
+    name = generation_provider_name()
     return Response({'provider': name, 'supports_pull': name == 'ollama'})

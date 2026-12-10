@@ -142,9 +142,11 @@ EMBEDDING_DOCUMENT_PREFIX="search_document: "
 EMBEDDING_QUERY_PREFIX="search_query: "
 ```
 
-- Keep `OPENAI_API_KEY` blank for this local-only setup so the UI does not enter
-  hosted OpenAI mode. Use `LLM_API_KEY` or `EMBEDDING_API_KEY` only when the
-  corresponding server requires authentication.
+- Keep `OPENAI_API_KEY` blank for this local-only setup. A retained key does not
+  override explicit `LLM_PROVIDER=vllm` or `openai`, but can enable hosted OpenAI
+  embeddings if no TEI/compatible embedding endpoint is configured. Use
+  `LLM_API_KEY` or `EMBEDDING_API_KEY` only when the corresponding server
+  requires authentication.
 - `host.docker.internal` reaches host services from Docker Desktop. The root
   Compose file also supplies a host-gateway mapping for Linux. If Django runs
   directly on the host, use `127.0.0.1` instead. For remote servers or services
@@ -234,7 +236,31 @@ Use the exact model ID returned by the server's `/v1/models` endpoint:
 The Settings model list is discovered through the configured backend, not a
 separate Ollama server.
 An explicit `LLM_PROVIDER=openai` or `vllm` takes precedence for all model IDs,
-including OpenAI-named models. With the default `ollama` provider, OpenAI-named
+including OpenAI-named models, even when `OPENAI_API_KEY` is retained. The
+frontend uses the backend-resolved `settings.llm_provider`:
+it discovers the configured server's catalog rather than forcing `gpt-6-luna`,
+and keeps served IDs such as `gpt-6-luna` and `openai:custom-model` unchanged.
+An empty catalog does not select a model from another provider.
+
+The `api/frontend_settings/` response always includes two independent fields:
+
+| Field | Values | Meaning |
+| --- | --- | --- |
+| `llm_provider` | `ollama`, `openai`, `vllm`, `openai-responses` | Resolved generation mode |
+| `embedding_provider` | `local`, `openai`, `openai-compatible` | Local/Ollama, hosted OpenAI, or configured TEI/compatible embeddings |
+
+`llm_provider=openai` means compatible Chat Completions. `openai-responses`
+identifies the existing hosted Responses mode selected by `OPENAI_API_KEY` when
+`LLM_PROVIDER` is `ollama` (the default); it is response metadata, not an accepted
+`LLM_PROVIDER` environment value. `api/llm_provider/` reports the same resolved
+generation mode and whether generation-model pulls are supported.
+
+Embedding selection is independent: a configured `EMBEDDING_BASE_URL` and
+`EMBEDDING_MODEL` select `embedding_provider=openai-compatible`, and the response
+includes `embedding_model`. Without that endpoint, a non-empty `OPENAI_API_KEY`
+selects hosted `openai` embeddings; otherwise `local` retains local/Ollama choices.
+Changing only the generation provider does not change embedding selections.
+With the default `ollama` provider, OpenAI-named
 models continue to use the existing Responses API and `OPENAI_API_KEY`.
 
 Optional model-specific settings:
@@ -247,8 +273,9 @@ Optional model-specific settings:
 
 `temperature` and `top_p` are forwarded; `top_k` is vLLM-only. Ollama's `think`
 field is not forwarded. Returned reasoning is separated from answer text.
-Settings hide generation-model downloads for remote generation providers. The legacy frontend
-`LLM_server_API_specs` setting may remain `ollama`; the backend selects the provider.
+Settings hide generation-model downloads for remote generation providers. The
+frontend consumes separate generation and embedding provider settings;
+the backend remains authoritative for request routing.
 Remote translation uses the selected model instead of `translategemma:latest`.
 
 ### Model downloads

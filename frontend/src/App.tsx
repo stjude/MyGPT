@@ -57,7 +57,7 @@ function App() {
       return applyModelProvider({
         ...resolvedSettings,
         restriction_without_login: frontendSettings.restriction_without_login,
-      }, frontendSettings.model_provider || 'ollama', frontendSettings.embedding_model || '')
+      }, frontendSettings.llm_provider || 'ollama', frontendSettings.embedding_model || '', frontendSettings.embedding_provider || 'local')
     })
   }
 
@@ -107,7 +107,7 @@ function App() {
 			})
 			.then(data => {
 				setFrontendSettings(data.settings)
-        setCurrentSettings(settings => applyModelProvider(settings, data.settings.model_provider || 'ollama', data.settings.embedding_model || ''))
+        setCurrentSettings(settings => applyModelProvider(settings, data.settings.llm_provider || 'ollama', data.settings.embedding_model || '', data.settings.embedding_provider || 'local'))
         if (data.settings.django_login)
           setShowDisclaimer(true)
 			})

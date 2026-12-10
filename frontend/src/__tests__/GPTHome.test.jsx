@@ -32,7 +32,7 @@ vi.mock('react-pdf', () => ({
 }))
 
 const default_frontend_settings = {
-  model_provider: 'ollama',
+  llm_provider: 'ollama',
   'show_no_context_switch': true,
   'azure_login': false, 
   'django_login': false,
@@ -81,6 +81,23 @@ describe('GPTHome', () => {
     renderGPTHome()
     const element = screen.getByText(/Ask a question about a paper or a topic from your publication library. We will try to answer it using the GPT models./i)
     expect(element).toBeInTheDocument()
+  })
+
+  it('refreshes the saved catalog even when the selected served ID is already present', async () => {
+    const models = ['gpt-6-luna', 'openai:gpt-custom']
+    GPTHomeAPI.fetchAndRegisterOllamaModels.mockResolvedValue(models)
+    const settingsCallback = vi.fn()
+    render(<GPTHome
+      currentSettings={{
+        ...defaultSettings, llm_provider: 'vllm', llms: ['gpt-6-luna'], selectedLlm: 'gpt-6-luna',
+      }}
+      frontendSettings={{...default_frontend_settings, embedding_provider: 'openai', llm_provider: 'vllm'}}
+      settingsCallback={settingsCallback}
+      user={{user_email: '', otherRoles: []}}
+    />)
+    await waitFor(() => expect(settingsCallback).toHaveBeenCalledWith(expect.objectContaining({
+      llms: models, selectedLlm: 'gpt-6-luna',
+    })))
   })
 
   it.each(['openai', 'vllm'])('routes document answers through the configured %s provider', async (provider) => {

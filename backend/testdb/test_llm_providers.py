@@ -246,10 +246,15 @@ def test_embedding_downloads_reject_huggingface_model_ids_without_contacting_ser
 
 @pytest.mark.django_db
 @pytest.mark.parametrize('provider', ['openai', 'vllm'])
-def test_configured_provider_takes_precedence_for_openai_named_model(endpoint, monkeypatch, provider):
+@pytest.mark.parametrize('openai_key', ['', 'test-only-key'])
+def test_configured_provider_takes_precedence_for_openai_named_model(endpoint, monkeypatch, provider, openai_key):
     monkeypatch.setenv('LLM_PROVIDER', provider)
-    monkeypatch.setenv('OPENAI_API_KEY', 'test-only-key')
+    monkeypatch.setenv('OPENAI_API_KEY', openai_key)
     api = APIClient()
+    settings = api.get('/api/frontend_settings/').json()['settings']
+    assert settings['llm_provider'] == provider
+    assert settings['embedding_provider'] == ('openai' if openai_key else 'local')
+    assert api.get('/api/llm_provider/').json() == {'provider': provider, 'supports_pull': False}
     generation = api.post('/api/ollama_generate/', {
         'model': 'gpt-6-luna', 'prompt': 'hello', 'stream': False,
     }, format='json')

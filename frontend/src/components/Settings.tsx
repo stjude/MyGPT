@@ -12,7 +12,7 @@ import {
 import MCPClient from './MCPClient'
 import FlowSettings from './FlowSettings'
 import DeveloperAPISettings from './DeveloperAPISettings'
-import { openAILlms, getEmbeddingModels } from '../utils/DefaultState'
+import { openAILlms, getEmbeddingModels, usesOpenAIResponses } from '../utils/DefaultState'
 import { rememberModelCatalog } from '../utils/ModelCatalog'
 
 const Settings = (props: {
@@ -168,7 +168,7 @@ const Settings = (props: {
 	useEffect(() => {
 
 		const postData = async () => {
-			if (currentSettings.model_provider === 'openai') {
+			if (usesOpenAIResponses(currentSettings)) {
 				setLlms([...openAILlms])
 				setLlm(openAILlms[0])
 				return
@@ -199,7 +199,7 @@ const Settings = (props: {
 			props.settingsCallback({ ...currentSettings, llms: [], selectedLlm: '' })
 		})
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [props.user, props.djangoLogin, props.currentSettings.runtimeRevision, props.currentSettings.model_provider])
+	}, [props.user, props.djangoLogin, props.currentSettings.runtimeRevision, props.currentSettings.llm_provider])
 
 	const settingProps = {
 		defaultSettings: props.defaultSettings,

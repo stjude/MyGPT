@@ -70,22 +70,25 @@ describe('Settings', () => {
 
   it('keeps the OpenAI default when no Ollama models are installed', async () => {
     const settingsCallback = vi.fn()
-    render(<Settings {...baseProps} currentSettings={{ ...defaultSettings, model_provider: 'openai', llms: ['gpt-6-luna'], selectedLlm: 'gpt-6-luna' }} settingsCallback={settingsCallback} />)
+    render(<Settings {...baseProps} currentSettings={{ ...defaultSettings, llm_provider: 'openai-responses', llms: ['gpt-6-luna'], selectedLlm: 'gpt-6-luna' }} settingsCallback={settingsCallback} />)
     await waitFor(() => expect(global.fetch).toHaveBeenCalled())
     expect(global.fetch.mock.calls.some(([url]) => String(url).includes('/tags'))).toBe(false)
   })
 
-  it('replaces saved Ollama model IDs with the configured server catalog', async () => {
+  it.each([
+    ['openai', 'openai'], ['vllm', 'openai'], ['openai', 'local'], ['vllm', 'local'],
+  ])('replaces stale IDs using %s discovery with %s embeddings', async (provider, embeddingProvider) => {
     const fetch = global.fetch.getMockImplementation()
     global.fetch.mockImplementation((url) => String(url).includes('api/get_ollama_models/')
       ? Promise.resolve({ok: true, json: async () => ({
-          provider: 'vllm',
+          provider,
           models: [{name: 'openai/gpt-oss-20b', quantization_level: 'unknown'}],
         })})
       : fetch(url))
     const settingsCallback = vi.fn()
     render(<Settings {...baseProps} currentSettings={{
-      ...defaultSettings, llms: ['gpt-oss:20b'], selectedLlm: 'gpt-oss:20b',
+      ...defaultSettings, embedding_provider: embeddingProvider, llm_provider: provider,
+      llms: ['gpt-oss:20b'], selectedLlm: 'gpt-oss:20b',
     }} settingsCallback={settingsCallback} />)
 
     await waitFor(() => expect(settingsCallback).toHaveBeenCalledWith(expect.objectContaining({
@@ -126,12 +129,22 @@ describe('Settings', () => {
   it.each([true, false])('checks vLLM without falling back to Ollama (available=%s)', async available => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     global.fetch.mockImplementation(url => Promise.resolve(String(url).includes('frontend_settings')
-      ? {ok: true, json: async () => ({settings: {llm_provider: 'vllm', model_provider: 'ollama'}})}
+      ? {ok: true, json: async () => ({settings: {llm_provider: 'vllm', embedding_provider: 'local'}})}
       : {ok: available, json: async () => ({models: [{name: 'openai/gpt-oss-20b'}]})}))
     render(<Footer frontendSettings={{}} onDisclaimerClick={vi.fn()} onFAQClick={vi.fn()} />)
     await screen.findByText(available ? 'vLLM: Online' : 'vLLM: Offline')
     expect(global.fetch.mock.calls.some(([url]) => String(url).includes('/tags'))).toBe(false)
     warn.mockRestore()
+  })
+
+  it('uses the hosted status endpoint for resolved OpenAI Responses mode', async () => {
+    global.fetch.mockImplementation(url => Promise.resolve(String(url).includes('frontend_settings')
+      ? {ok: true, json: async () => ({settings: {llm_provider: 'openai-responses', embedding_provider: 'local'}})}
+      : {ok: true}))
+    render(<Footer frontendSettings={{}} onDisclaimerClick={vi.fn()} onFAQClick={vi.fn()} />)
+    await screen.findByText('OpenAI: Online')
+    expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/openai_status/'), {method: 'GET'})
+    expect(global.fetch.mock.calls.some(([url]) => String(url).includes('get_ollama_models'))).toBe(false)
   })
 
   it('shows Add New Library button when openUpload is provided', () => {
@@ -151,7 +164,7 @@ describe('Settings', () => {
     render(
       <Settings
         {...baseProps}
-        currentSettings={{ ...defaultSettings, selectedPanel: 'datasets', model_provider: 'openai' }}
+        currentSettings={{ ...defaultSettings, selectedPanel: 'datasets', llm_provider: 'openai-responses' }}
       />
     )
 

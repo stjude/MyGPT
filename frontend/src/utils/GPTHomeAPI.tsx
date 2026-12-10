@@ -1,4 +1,4 @@
-import { openAILlms } from './DefaultState'
+import { openAILlms, usesOpenAIResponses } from './DefaultState'
 import { rememberModelCatalog } from './ModelCatalog'
 
 // Shared auth header helper (mirrors SettingsAPI.tsx)
@@ -21,7 +21,7 @@ export const fetchAndRegisterOllamaModels = async (
 	frontendSettings: any,
 	signal?: AbortSignal
 ): Promise<string[]> => {
-	if (frontendSettings?.model_provider === 'openai') {
+	if (usesOpenAIResponses(frontendSettings || {})) {
 		rememberModelCatalog({ provider: 'openai', models: [] })
 		return [...openAILlms]
 	}
@@ -73,7 +73,8 @@ export const fetchAndRegisterOllamaModels = async (
 			source: 'ollama',
 		}))
 
-		if (frontendSettings) {
+		if (frontendSettings && (data.provider || frontendSettings.llm_provider || 'ollama') === 'ollama'
+			&& !frontendSettings.embedding_model) {
 			const embeddingOptions: RequestInit = {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json', 'Authorization': authHeader },

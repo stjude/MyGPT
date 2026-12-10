@@ -139,16 +139,32 @@ model selections. Only send data approved for the configured endpoint.
 
 ## OpenAI LLMs
 
-With a non-empty **`OPENAI_API_KEY`**, MyGPT automatically selects OpenAI mode. The only LLM currently offered is **`gpt-6-luna`** (the default), and embedding choices are **`text-embedding-3-small`** (the default), **`text-embedding-3-large`**, and **`text-embedding-ada-002`**. Ollama generation-model discovery and download controls are skipped/hidden in this mode. Explicit Ollama embedding downloads remain independent of the generation provider; they use `OLLAMA_SERVER`, not OpenAI/vLLM. When a TEI/compatible embedding endpoint is configured, embedding download controls are hidden and its models are managed outside MyGPT. The backend calls the OpenAI **Responses API** at `https://api.openai.com/v1/responses`, using the same backend-only key as embeddings.
+With the default `LLM_PROVIDER=ollama` and a non-empty **`OPENAI_API_KEY`**, MyGPT automatically selects hosted OpenAI generation. The only LLM currently offered in this profile is **`gpt-6-luna`** (the default), and embedding choices are **`text-embedding-3-small`** (the default), **`text-embedding-3-large`**, and **`text-embedding-ada-002`**. Ollama generation-model discovery and download controls are skipped/hidden in this mode. Explicit Ollama embedding downloads remain independent of the generation provider; they use `OLLAMA_SERVER`, not OpenAI/vLLM. When a TEI/compatible embedding endpoint is configured, embedding download controls are hidden and its models are managed outside MyGPT. The backend calls the OpenAI **Responses API** at `https://api.openai.com/v1/responses`, using the same backend-only key as embeddings.
+
+An explicit `LLM_PROVIDER=vllm` or `openai` overrides this hosted generation
+profile even with a retained `OPENAI_API_KEY`. The frontend discovers the
+compatible server's models, including OpenAI-named IDs, without replacing them
+with hosted defaults. Embeddings still follow their own configuration:
+`EMBEDDING_MODEL` for TEI/compatible embeddings, or the existing hosted/local
+embedding profile when that endpoint is not configured.
+
+`api/frontend_settings/` always returns independent `llm_provider` and
+`embedding_provider` fields. Hosted Responses mode is reported as
+`llm_provider=openai-responses`; explicit compatible Chat Completions uses
+`openai` or `vllm`. `openai-responses` is metadata, not an accepted
+`LLM_PROVIDER` environment value. The embedding provider is `openai-compatible`
+for a configured TEI/compatible endpoint, `openai` for hosted embeddings, or
+`local` for local/Ollama choices. `api/llm_provider/` reports the same resolved
+generation mode and pull capability.
 
 1. Create a key at [OpenAI API keys](https://platform.openai.com/api-keys), enable API billing, and allow Responses API access. Your project must have access to the selected model; the configured model name does not guarantee availability.
 2. Set `OPENAI_API_KEY=<your-key>` in the root `.env_backend`.
-3. No frontend secret or OpenAI provider setting is needed. The backend exposes only `model_provider` through `api/frontend_settings/`, never the key.
+3. No frontend secret or OpenAI provider setting is needed. The backend exposes non-secret provider/model configuration through `api/frontend_settings/`, never the key.
 4. Rebuild and recreate the backend and frontend with `docker compose up -d --build backend frontend`, then reload the browser. Saved selections from the other provider are reset to compatible defaults.
 
 Direct chat, library-grounded generation, no-context comparison answers, translation, and MCP function-call follow-ups use the selected OpenAI LLM. Streaming is translated into the same newline-delimited events used by the UI.
 
-If the key is missing, empty, or whitespace-only, the UI instead shows local/Ollama model choices, defaults to `llama3:latest` and `nomic-embed-text:latest`, and hides OpenAI choices. `VITE_DEFAULT_LLM` can override the local LLM default with an Ollama model name; OpenAI names in that variable do not enable OpenAI mode. `gpt-oss:20b` remains an Ollama model. A non-empty but invalid key still selects OpenAI mode and reports API errors; it does not silently fall back to another provider.
+Without an explicit compatible generation provider, a missing, empty, or whitespace-only key makes the UI show local/Ollama model choices, default to `llama3:latest` and `nomic-embed-text:latest`, and hide hosted OpenAI choices. `VITE_DEFAULT_LLM` can override the local LLM default with an Ollama model name; OpenAI names in that variable do not enable OpenAI mode. `gpt-oss:20b` remains an Ollama model. A non-empty but invalid key still selects the hosted profile and reports API errors; it does not silently fall back to another provider. Configured TEI/compatible embeddings take precedence over either embedding default.
 
 Switch providers by updating `OPENAI_API_KEY`, recreating the backend (`docker compose up -d --no-deps --force-recreate backend`), and reloading the browser. Existing libraries retain their original embedding model and vectors: switching the UI provider does not migrate libraries. Re-upload into a new library to change its embedding provider; an existing local library still requires its original local embedding service.
 
