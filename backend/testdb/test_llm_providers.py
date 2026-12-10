@@ -9,6 +9,8 @@ import pytest
 from rest_framework.test import APIClient
 
 from testdb.llm_providers import OpenAICompatibleClient, ProviderError, direct_chat_dataset, valid_model_name
+from testdb.models import EmbeddingModel
+from testdb.views.embedding_utils import get_embedding_model_ef
 
 
 @pytest.fixture
@@ -207,6 +209,14 @@ def test_ollama_embedding_discovery_and_pulls_are_independent_of_generation(monk
         assert models.status_code == 200
         assert models.json()['provider'] == 'ollama'
         assert models.json()['models'][0]['name'] == 'nomic-embed-text:latest'
+        with patch('testdb.views.apis.get_embedding_model_ef'):
+            registration = api.post('/api/add_embedding_models/', {'embedding_models': [{
+                'name': models.json()['models'][0]['name'], 'size': '0.20', 'source': 'ollama',
+            }]}, format='json')
+        assert registration.status_code == 200
+        assert EmbeddingModel.objects.get(model_name='nomic-embed-text:latest').model_source == 'ollama'
+        with patch('testdb.views.embedding_utils.OllamaEmbeddingFunction') as embedding:
+            assert get_embedding_model_ef('nomic-embed-text:latest') is embedding.return_value
         pull = api.post('/api/ollama_pull_model/?purpose=embedding', {
             'name': 'nomic-embed-text:latest',
         }, format='json')

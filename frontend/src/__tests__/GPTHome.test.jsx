@@ -10,6 +10,7 @@ import '../__mocks__/intersectObserverMock'
 
 vi.mock('../utils/GPTHomeAPI', () => ({
   fetchAndRegisterOllamaModels: vi.fn().mockResolvedValue(['llama3:latest']),
+  fetchAndRegisterOllamaEmbeddingModels: vi.fn().mockResolvedValue([]),
   fetchDatasetDetails: vi.fn().mockResolvedValue({ documents_language: 'english' }),
   fetchDocuments: vi.fn().mockResolvedValue({ dataset_type: 'papers', documents: [] }),
   fetchSections: vi.fn().mockResolvedValue({ sections: [] }),
@@ -39,6 +40,7 @@ vi.mock('react-pdf', () => ({
 
 const default_frontend_settings = {
   llm_provider: 'ollama',
+  embedding_provider: 'local',
   'show_no_context_switch': true,
   'azure_login': false, 
   'django_login': false,
@@ -50,6 +52,7 @@ describe('GPTHome', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     GPTHomeAPI.fetchAndRegisterOllamaModels.mockResolvedValue(['llama3:latest'])
+    GPTHomeAPI.fetchAndRegisterOllamaEmbeddingModels.mockResolvedValue([])
     GPTHomeAPI.fetchDatasetDetails.mockResolvedValue({ documents_language: 'english' })
     GPTHomeAPI.fetchDocuments.mockResolvedValue({ dataset_type: 'papers', documents: [] })
     GPTHomeAPI.fetchSections.mockResolvedValue({ sections: [] })
@@ -99,17 +102,17 @@ describe('GPTHome', () => {
     const models = ['gpt-6-luna', 'openai:gpt-custom']
     GPTHomeAPI.fetchAndRegisterOllamaModels.mockResolvedValue(models)
     const settingsCallback = vi.fn()
+    const settings = { ...defaultSettings, llm_provider: 'vllm', llms: ['gpt-6-luna'], selectedLlm: 'gpt-6-luna' }
     render(<GPTHome
-      currentSettings={{
-        ...defaultSettings, llm_provider: 'vllm', llms: ['gpt-6-luna'], selectedLlm: 'gpt-6-luna',
-      }}
+      currentSettings={settings}
       frontendSettings={{...default_frontend_settings, embedding_provider: 'openai', llm_provider: 'vllm'}}
       settingsCallback={settingsCallback}
       user={{user_email: '', otherRoles: []}}
     />)
-    await waitFor(() => expect(settingsCallback).toHaveBeenCalledWith(expect.objectContaining({
+    await waitFor(() => expect(settingsCallback).toHaveBeenCalledWith(expect.any(Function)))
+    expect(settingsCallback.mock.calls[0][0](settings)).toMatchObject({
       llms: models, selectedLlm: 'gpt-6-luna',
-    })))
+    })
   })
 
   it.each(['openai', 'vllm'])('routes document answers through the configured %s provider', async (provider) => {
@@ -123,6 +126,49 @@ describe('GPTHome', () => {
       'Qwen/Test-Model', 'What color is the lighthouse?', expect.stringContaining('violet'),
       false, '', expect.any(Number), expect.any(Number), expect.any(Number), expect.any(Function), null
     )
+  })
+
+  it.each(['openai', 'vllm'])('merges independently discovered embeddings without changing %s generation', async provider => {
+    const models = ['Qwen/Test-Model']
+    const discoveredModels = [...models, 'Qwen/Other-Model']
+    GPTHomeAPI.fetchAndRegisterOllamaModels.mockResolvedValue(discoveredModels)
+    GPTHomeAPI.fetchAndRegisterOllamaEmbeddingModels.mockResolvedValue(['nomic-embed-text:latest', 'custom-embedding'])
+    const settings = { ...defaultSettings, llm_provider: provider, llms: models, selectedLlm: models[0] }
+    const settingsCallback = vi.fn()
+    render(<GPTHome
+      currentSettings={settings}
+      frontendSettings={{ ...default_frontend_settings, llm_provider: provider }}
+      settingsCallback={settingsCallback}
+      user={null}
+    />)
+    await waitFor(() => expect(settingsCallback).toHaveBeenCalledTimes(2))
+    const updates = settingsCallback.mock.calls.map(([update]) => update)
+    for (const order of [updates, [...updates].reverse()]) {
+      const updated = order.reduce((current, update) => update(current), { ...settings, temperature: 0.8 })
+      expect(updated).toMatchObject({
+        llm_provider: provider, llms: discoveredModels, selectedLlm: models[0], temperature: 0.8,
+        selectedEmbeddingModel: defaultSettings.selectedEmbeddingModel,
+        embedding_models: [...defaultSettings.embedding_models, 'custom-embedding'],
+      })
+    }
+  })
+
+  it('does not clear remote generation models when Ollama embedding discovery fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    GPTHomeAPI.fetchAndRegisterOllamaModels.mockResolvedValue(['Qwen/Test-Model'])
+    GPTHomeAPI.fetchAndRegisterOllamaEmbeddingModels.mockRejectedValue(new Error('Ollama unavailable'))
+    const settingsCallback = vi.fn()
+    render(<GPTHome
+      currentSettings={{
+        ...defaultSettings, llm_provider: 'vllm', llms: ['Qwen/Test-Model'], selectedLlm: 'Qwen/Test-Model',
+      }}
+      frontendSettings={{ ...default_frontend_settings, llm_provider: 'vllm' }}
+      settingsCallback={settingsCallback}
+      user={null}
+    />)
+    await waitFor(() => expect(warn).toHaveBeenCalledWith('Unable to discover Ollama embedding models:', expect.any(Error)))
+    expect(settingsCallback).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Send question' })).toBeEnabled()
   })
 
   it('shows endpoint errors without saving an unsuccessful answer', async () => {

@@ -292,6 +292,12 @@ generation provider. Downloaded embeddings are registered with `source: "ollama"
 not as generation models. When TEI/another compatible embedding endpoint is
 configured, embedding download controls are hidden.
 
+With local/Ollama embeddings, installed embedding models are also discovered and
+registered independently of generation at startup, including with OpenAI/vLLM
+generation. This uses the embedding-scoped catalog and preserves Ollama as the
+embedding source; it does not download models. TEI/compatible and hosted OpenAI
+embedding configurations skip this Ollama discovery.
+
 ## Output limits for reasoning models
 
 The default `LLM_MAX_OUTPUT_TOKENS=2048` includes reasoning as well as visible

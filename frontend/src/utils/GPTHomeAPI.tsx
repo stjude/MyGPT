@@ -15,7 +15,7 @@ export const getAuthHeader = (frontendSettings: any): string => {
 	return staticToken
 }
 
-// Discover through the configured backend provider, then register embedding metadata.
+// Discover generation models through the configured backend provider.
 // Returns filtered LLM names (non-F16 models).
 export const fetchAndRegisterOllamaModels = async (
 	frontendSettings: any,
@@ -62,33 +62,6 @@ export const fetchAndRegisterOllamaModels = async (
 			}
 		}
 
-		const embeddingModels = data.models.filter((model: any) => {
-			const family = model.details?.family ?? model.family ?? ''
-			const quantization = model.details?.quantization_level ?? model.quantization_level
-			return (quantization === 'F16' && family.includes('bert')) || family.includes('nomic-bert')
-		})
-		const embedding_models_object = embeddingModels.map((model: any) => ({
-			name: model.name,
-			size: (model.size * 1e-9).toFixed(2),
-			source: 'ollama',
-		}))
-
-		if (frontendSettings && (data.provider || frontendSettings.llm_provider || 'ollama') === 'ollama'
-			&& !frontendSettings.embedding_model) {
-			const embeddingOptions: RequestInit = {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json', 'Authorization': authHeader },
-				keepalive: true,
-				body: JSON.stringify({ embedding_models: embedding_models_object }),
-				signal,
-			}
-			const response3 = await fetch(`${window.mygptRuntimeConfig.backendApiUrl}api/add_embedding_models/`, embeddingOptions)
-			if (response3.ok) {
-				const data3 = await response3.json()
-				console.log(data3)
-			}
-		}
-
 		return llms
 	} catch (err: any) {
 		if (err?.name !== 'AbortError') {
@@ -96,6 +69,47 @@ export const fetchAndRegisterOllamaModels = async (
 		}
 		return llms
 	}
+}
+
+type OllamaEmbeddingModel = {
+	name: string
+	size: number
+	family?: string
+	quantization_level?: string
+	details?: { family?: string; quantization_level?: string }
+}
+
+export const fetchAndRegisterOllamaEmbeddingModels = async (
+	frontendSettings: { embedding_provider?: string; embedding_model?: string },
+	signal?: AbortSignal,
+): Promise<string[]> => {
+	if (frontendSettings.embedding_provider !== 'local' || frontendSettings.embedding_model) return []
+	const response = await fetch(`${window.mygptRuntimeConfig.backendApiUrl}api/get_ollama_models/?purpose=embedding`, {
+		method: 'POST',
+		signal,
+	})
+	if (!response.ok) throw new Error('Unable to list Ollama embedding models')
+	const data: { models: OllamaEmbeddingModel[] } = await response.json()
+	if (!Array.isArray(data.models)) throw new Error('Invalid Ollama embedding model catalog')
+	const models = data.models.filter(model => {
+		const family = model.details?.family ?? model.family ?? ''
+		const quantization = model.details?.quantization_level ?? model.quantization_level
+		return (quantization === 'F16' && family.includes('bert')) || family.includes('nomic-bert')
+	})
+	if (!models.length) return []
+	const registration = await fetch(`${window.mygptRuntimeConfig.backendApiUrl}api/add_embedding_models/`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json', 'Authorization': getAuthHeader(frontendSettings) },
+		keepalive: true,
+		body: JSON.stringify({ embedding_models: models.map(model => ({
+			name: model.name, size: (model.size * 1e-9).toFixed(2), source: 'ollama',
+		})) }),
+		signal,
+	})
+	if (!registration.ok || (await registration.json()).added !== true) {
+		throw new Error('Unable to register Ollama embedding models')
+	}
+	return models.map(model => model.name)
 }
 
 // POST api/get_dataset_details/

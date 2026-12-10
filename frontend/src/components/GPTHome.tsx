@@ -12,10 +12,10 @@ import { AnswerBubble, QuestionBubble, type AnswerReference, type AnswerReferenc
 import { OllamaDirectChatStream, OllamaChatStreamWithToolSupport } from '../utils/OllamaChat'
 import { OllamaDirectGenerateStream, OllamaDirectGenerateNoStream } from '../utils/OllamaGenerate'
 import { SJRayDirectGenerateStream } from '../utils/SJRayGenerate'
-import { fetchAndRegisterOllamaModels, fetchDatasetDetails, fetchDocuments, fetchSections, addDemoLibraryRequest, fetchContext, saveAnswer, fetchProtectedMediaBlobUrl } from '../utils/GPTHomeAPI'
+import { fetchAndRegisterOllamaModels, fetchAndRegisterOllamaEmbeddingModels, fetchDatasetDetails, fetchDocuments, fetchSections, addDemoLibraryRequest, fetchContext, saveAnswer, fetchProtectedMediaBlobUrl } from '../utils/GPTHomeAPI'
 import FocusOnDocumentSelect from './DocumentFocusSelect'
 import Feedback from './Feedback'
-import { isOpenAIModel } from '../utils/DefaultState'
+import defaultSettings, { isOpenAIModel } from '../utils/DefaultState'
 
 pdfjs.GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl
 
@@ -247,17 +247,36 @@ function GPTHome(props:{
 				if (!llms.includes(props.currentSettings.selectedLlm)
 					|| llms.length !== props.currentSettings.llms.length
 					|| llms.some((model, index) => model !== props.currentSettings.llms[index])) {
-					props.settingsCallback({
-						...props.currentSettings,
+					props.settingsCallback((settings: typeof defaultSettings) => ({
+						...settings,
 						llms,
-						selectedLlm: llms.includes(props.currentSettings.selectedLlm) ? props.currentSettings.selectedLlm : (llms[0] || ''),
-					})
+						selectedLlm: llms.includes(settings.selectedLlm) ? settings.selectedLlm : (llms[0] || ''),
+					}))
 				}
 			})
 			.catch((error) => { if (error?.name !== 'AbortError') console.error(error) })
 		return () => { isMounted = false; controller.abort() }
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	},[props.frontendSettings, props.frontendSettings.django_login, props.currentSettings.runtimeRevision, props.currentSettings.llm_provider])
+
+	useEffect(() => {
+		if (props.frontendSettings.embedding_provider !== 'local') return
+		let isMounted = true
+		const controller = new AbortController()
+		fetchAndRegisterOllamaEmbeddingModels(props.frontendSettings, controller.signal)
+			.then(models => {
+				if (!isMounted || !models.length) return
+				props.settingsCallback((settings: typeof defaultSettings) => ({
+					...settings,
+					embedding_models: [...new Set([...settings.embedding_models, ...models])],
+				}))
+			})
+			.catch(error => {
+				if (error?.name !== 'AbortError') console.warn('Unable to discover Ollama embedding models:', error)
+			})
+		return () => { isMounted = false; controller.abort() }
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [props.frontendSettings, props.currentSettings.runtimeRevision, props.user])
 
 	// keep dataset language synced with the selected dataset
 	useEffect(() => {
