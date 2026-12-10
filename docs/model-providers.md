@@ -17,6 +17,9 @@ set `LLM_BASE_URL=https://api.openai.com/v1` and supply your API key. The URL mu
 include the API prefix: MyGPT appends `/models` and `/chat/completions`. Model IDs
 such as `Qwen/Qwen3-32B` are supported. An empty key permits unauthenticated local
 servers; use HTTPS for remote servers. Credentials stay on the backend.
+An explicit `LLM_PROVIDER=openai` or `vllm` takes precedence for all model IDs,
+including OpenAI-named models. With the default `ollama` provider, OpenAI-named
+models continue to use the existing Responses API and `OPENAI_API_KEY`.
 
 Optional model-specific settings:
 
@@ -33,8 +36,8 @@ Settings hide Ollama downloads for remote providers. The legacy frontend
 Remote translation uses the selected model instead of `translategemma:latest`.
 
 Embeddings and rerankers retain their existing configuration. Document context is
-sent to the chosen generation server. This integration does not add the Responses
-API, provider fallback, or automatic context trimming. Tool/vision support depends
+sent to the chosen generation server. This integration does not add provider
+fallback or automatic context trimming. Tool/vision support depends
 on the model; existing non-streaming tool selection preserves tool-call IDs.
 
 ## Tests

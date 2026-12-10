@@ -33,10 +33,12 @@ from .openai_client import OpenAIResponsesClient, OpenAIResponseError, is_openai
 logger = logging.getLogger(__name__)
 
 
-def _llm_client():
-    if provider_name() == 'ollama':
-        return OllamaClient(host=os.environ.get('OLLAMA_SERVER'))
-    return OpenAICompatibleClient()
+def _llm_client(model):
+    if provider_name() != 'ollama':
+        return OpenAICompatibleClient()
+    if is_openai_model(model):
+        return OpenAIResponsesClient()
+    return OllamaClient(host=os.environ.get('OLLAMA_SERVER'))
 
 
 from .bm25_utils import (
@@ -1555,7 +1557,7 @@ def ollama_generate(request):
             if not valid_model_name(model):
                 return Response({'error': True, 'error_message': 'Invalid model name'}, content_type="application/json")
 
-            client = _llm_client()
+            client = _llm_client(model)
             
             # Non-streaming path: stream=False
             if not stream:
@@ -1670,7 +1672,7 @@ def ollama_chat(request):
             if not valid_model_name(model):
                 return Response({'error': True, 'error_message': 'Invalid model name'}, content_type="application/json")
 
-            client = _llm_client()
+            client = _llm_client(model)
 
             # save the question to the database with the model name and messages
             dataset_name = direct_chat_dataset(model)

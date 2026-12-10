@@ -166,6 +166,25 @@ def test_mygpt_http_endpoints_use_adapter_for_rag_and_direct_chat(endpoint):
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize('provider', ['openai', 'vllm'])
+def test_configured_provider_takes_precedence_for_openai_named_model(endpoint, monkeypatch, provider):
+    monkeypatch.setenv('LLM_PROVIDER', provider)
+    monkeypatch.setenv('OPENAI_API_KEY', 'test-only-key')
+    api = APIClient()
+    generation = api.post('/api/ollama_generate/', {
+        'model': 'gpt-6-luna', 'prompt': 'hello', 'stream': False,
+    }, format='json')
+    assert generation.status_code == 200
+    assert generation.json()['response'] == 'Hello café'
+    chat = api.post('/api/ollama_chat/', {
+        'model': 'gpt-6-luna', 'messages': [{'role': 'user', 'content': 'hello'}], 'stream': False,
+    }, format='json')
+    assert chat.status_code == 200
+    assert chat.json()['content'] == 'Hello café'
+    assert all(request[0] == '/v1/chat/completions' for request in endpoint.requests)
+
+
+@pytest.mark.django_db
 def test_stream_error_reaches_ui_without_false_done(endpoint):
     endpoint.stream = 'data: {"error":{"message":"private upstream detail"}}\n\n'
     response = APIClient().post('/api/ollama_generate/', {'model': 'model', 'prompt': 'hi'}, format='json')
