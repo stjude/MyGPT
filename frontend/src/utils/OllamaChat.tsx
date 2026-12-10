@@ -21,6 +21,9 @@ export const OllamaChatStreamWithToolSupport = async (body:any, setAnswer:any, M
 	const toolCalls = Array.isArray(data.tool_calls)
 		? data.tool_calls
 		: (data.tool_calls ? [data.tool_calls] : [])
+	if (returnToolResponse && !toolCalls.length) {
+		return { content: '', answerReceived: true }
+	}
 	if (toolCalls.length > 0){
 		let body_json = JSON.parse(body)
 		body_json.stream = false
@@ -91,12 +94,6 @@ export const OllamaChatStreamWithToolSupport = async (body:any, setAnswer:any, M
 			content = data.content
 		}
 	} else {
-		content = data.content || ''
-		setAnswer(content)
-		answerReceived = content.length > 0
-	}
-	
-	if (!toolCalls.length) {
 		content = data.content || ''
 		setAnswer(content)
 		if (setThought) setThought(data.thinking || '')

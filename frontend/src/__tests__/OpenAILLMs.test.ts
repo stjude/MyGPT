@@ -172,11 +172,34 @@ describe('OpenAI model responses', () => {
 		expect(client.callTool).toHaveBeenCalledWith({ name: 'lookup', arguments: { q: 'GPCR' } })
 	})
 
-	it('displays a normal model answer when no tool call is needed', async () => {
-		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ content: 'No tool needed', tool_calls: [] })))
+	it.each([{ toolCalls: [] }, { toolCalls: undefined }, { toolCalls: null }])('returns an empty successful preflight result when tool_calls=$toolCalls', async ({ toolCalls }) => {
+		const fetch = vi.fn().mockResolvedValue(Response.json({
+			content: 'Ungrounded answer', thinking: 'Model reasoning', tool_calls: toolCalls,
+		}))
+		vi.stubGlobal('fetch', fetch)
 		const setAnswer = vi.fn()
-		const result = await OllamaChatStreamWithToolSupport('{}', setAnswer, [], {}, true, false, null)
+		const setThought = vi.fn()
+		const client = { callTool: vi.fn() }
+		const result = await OllamaChatStreamWithToolSupport(
+			'{}', setAnswer, [{ name: 'lookup' }], client, false, true, setThought,
+		)
+		expect(result).toEqual({ content: '', answerReceived: true })
+		expect(setAnswer).not.toHaveBeenCalled()
+		expect(setThought).not.toHaveBeenCalled()
+		expect(client.callTool).not.toHaveBeenCalled()
+		expect(fetch).toHaveBeenCalledTimes(1)
+	})
+
+	it('displays a normal model answer when no tool call is needed', async () => {
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+			content: 'No tool needed', thinking: 'Model reasoning', tool_calls: [],
+		})))
+		const setAnswer = vi.fn()
+		const setThought = vi.fn()
+		const result = await OllamaChatStreamWithToolSupport('{}', setAnswer, [], {}, true, false, setThought)
 		expect(result).toEqual({ content: 'No tool needed', answerReceived: true })
+		expect(setAnswer).toHaveBeenCalledTimes(1)
 		expect(setAnswer).toHaveBeenCalledWith('No tool needed')
+		expect(setThought).toHaveBeenCalledWith('Model reasoning')
 	})
 })
