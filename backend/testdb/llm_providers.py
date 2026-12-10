@@ -67,6 +67,11 @@ class OpenAICompatibleClient:
         if not 200 <= response.status_code < 300:
             status = response.status_code
             response.close()
+            if status == 404:
+                raise ProviderError(
+                    'Model endpoint returned HTTP 404. Check LLM_BASE_URL and ensure the requested model ID '
+                    'matches an ID returned by /models.'
+                )
             raise ProviderError(f'Model endpoint returned HTTP {status}')
         response.encoding = 'utf-8'
         return response
@@ -129,6 +134,15 @@ class OpenAICompatibleClient:
                 'thinking': message.get('reasoning_content') or message.get('reasoning') or '',
                 'tool_calls': message.get('tool_calls') or []}
 
+    def _check_finish_reason(self, reason):
+        if reason == 'length':
+            raise ProviderError(
+                f'Model response reached a token limit. Check LLM_MAX_OUTPUT_TOKENS (currently {self.max_tokens}) '
+                'and the server context limit. Reasoning tokens also count toward the output budget.'
+            )
+        if reason == 'content_filter':
+            raise ProviderError('Model response was blocked by the provider content filter')
+
     def chat(self, *, model, messages, stream=False, options=None, tools=None, think=None):
         payload = self._payload(model, messages, stream, options or {}, tools)
         if stream:
@@ -136,8 +150,7 @@ class OpenAICompatibleClient:
         with self._request('POST', '/chat/completions', json=payload) as response:
             try:
                 choice = response.json()['choices'][0]
-                if choice.get('finish_reason') in ('length', 'content_filter'):
-                    raise ProviderError('Model response was truncated or filtered')
+                self._check_finish_reason(choice.get('finish_reason'))
                 message = self._message(choice['message'])
                 if not message['content'] and not message['tool_calls']:
                     raise ProviderError('Model endpoint returned no answer')
@@ -171,8 +184,7 @@ class OpenAICompatibleClient:
                                 continue
                             choice = choices[0]
                             reason = choice.get('finish_reason')
-                            if reason in ('length', 'content_filter'):
-                                raise ProviderError('Model response was truncated or filtered')
+                            self._check_finish_reason(reason)
                             finished = finished or reason is not None
                             message = self._message(choice.get('delta', {}))
                             received_answer = received_answer or bool(message['content'] or message['tool_calls'])

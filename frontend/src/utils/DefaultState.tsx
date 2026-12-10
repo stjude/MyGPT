@@ -39,6 +39,7 @@ const defaultSettings = {
 	datasetsUpdated: false,
     defaultEmbeddingModel: 'nomic-embed-text:latest',
 	selectedEmbeddingModel: 'nomic-embed-text:latest',
+	configuredEmbeddingModel: '',
 	embedding_models: [
 		'multi-qa-MiniLM-L6-cos-v1',
 		'all-MiniLM-L6-v2',
@@ -116,21 +117,24 @@ const defaultSettings = {
 
   export default defaultSettings;
 
-export const getEmbeddingModels = (settings: { model_provider?: string; embedding_models?: string[] }) =>
-	settings.model_provider === 'openai'
+export const getEmbeddingModels = (settings: { model_provider?: string; embedding_models?: string[]; configuredEmbeddingModel?: string }) =>
+	settings.configuredEmbeddingModel
+		? [settings.configuredEmbeddingModel]
+		: settings.model_provider === 'openai'
 		? [...openAIEmbeddingModels]
 		: (settings.embedding_models || defaultSettings.embedding_models).filter(model => !openAIEmbeddingModels.includes(model))
 
-export const applyModelProvider = (settings: typeof defaultSettings, provider: string): typeof defaultSettings => {
+export const applyModelProvider = (settings: typeof defaultSettings, provider: string, configuredEmbeddingModel = settings.configuredEmbeddingModel): typeof defaultSettings => {
 	const openai = provider === 'openai'
 	const llms = openai ? [...openAILlms] : (Array.isArray(settings.llms) ? settings.llms : [settings.llms]).filter(model => !isOpenAIModel(model))
 	const fallbackLlm = openai ? openAILlms[0] : defaultLlm
 	const availableEmbeddings = getEmbeddingModels({
 		model_provider: provider,
 		embedding_models: settings.embedding_models,
+		configuredEmbeddingModel,
 	})
 	const embeddingModels = availableEmbeddings.length ? availableEmbeddings : [...defaultSettings.embedding_models]
-	const fallbackEmbedding = openai ? openAIEmbeddingModels[0] : defaultSettings.defaultEmbeddingModel
+	const fallbackEmbedding = configuredEmbeddingModel || (openai ? openAIEmbeddingModels[0] : defaultSettings.defaultEmbeddingModel)
 	return {
 		...settings,
 		model_provider: provider,
@@ -138,6 +142,7 @@ export const applyModelProvider = (settings: typeof defaultSettings, provider: s
 		defaultLlm: fallbackLlm,
 		selectedLlm: (openai ? llms.includes(settings.selectedLlm) : Boolean(settings.selectedLlm) && !isOpenAIModel(settings.selectedLlm)) ? settings.selectedLlm : fallbackLlm,
 		embedding_models: embeddingModels,
+		configuredEmbeddingModel,
 		defaultEmbeddingModel: fallbackEmbedding,
 		selectedEmbeddingModel: embeddingModels.includes(settings.selectedEmbeddingModel) ? settings.selectedEmbeddingModel : fallbackEmbedding,
 		LLM_server_API_specs: openai ? 'openai' : 'ollama',

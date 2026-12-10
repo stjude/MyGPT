@@ -30,11 +30,11 @@ describe('App settings callback', () => {
     vi.unstubAllGlobals()
   })
 
-  const renderApp = async (provider: string) => {
+  const renderApp = async (provider: string, embeddingModel = '') => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => ({
       ok: true,
       json: async () => url.includes('frontend_settings')
-        ? { settings: { model_provider: provider, restriction_without_login: true } }
+        ? { settings: { model_provider: provider, restriction_without_login: true, embedding_model: embeddingModel } }
         : url.includes('get_embedding_model_details')
           ? { embedding_model: {
             best_distance_q: 0.2, worst_distance_q: 1.7,
@@ -46,6 +46,23 @@ describe('App settings callback', () => {
     await waitFor(() => expect(latestProps().currentSettings.model_provider).toBe(provider))
     await waitFor(() => expect(latestProps().currentSettings.fetchDatasets).toBe(false))
   }
+
+  it('keeps TEI authoritative when child components submit stale embedding settings', async () => {
+    const model = 'nomic-ai/nomic-embed-text-v1'
+    await renderApp('ollama', model)
+    expect(latestProps().currentSettings).toMatchObject({
+      configuredEmbeddingModel: model, selectedEmbeddingModel: model, embedding_models: [model],
+    })
+    act(() => latestProps().settingsCallback({
+      ...latestProps().currentSettings,
+      configuredEmbeddingModel: '',
+      embedding_models: ['nomic-embed-text:latest'],
+      selectedEmbeddingModel: 'nomic-embed-text:latest',
+    }))
+    expect(latestProps().currentSettings).toMatchObject({
+      configuredEmbeddingModel: model, selectedEmbeddingModel: model, embedding_models: [model],
+    })
+  })
 
   it.each(['ollama', 'openai'])('resolves batched functional updates against current state in %s mode', async provider => {
     await renderApp(provider)

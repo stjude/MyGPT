@@ -116,30 +116,16 @@ def add_to_chroma(dataset_name, embedding_model_request='all-MiniLM-L6-v2', dist
         for batch_idx, i in enumerate(tqdm(
             range(0, len(documents), batch_size), desc='Adding documents', unit_scale=batch_size
         )):
-            try:
-                collection.add(
-                    ids=ids[i : i + batch_size],
-                    documents=documents[i : i + batch_size],
-                    metadatas=metadatas[i : i + batch_size],  # type: ignore
-                )
-                
-                # Report progress
-                if total_batches > 0:
-                    progress = 70 + int(((batch_idx + 1) / total_batches) * 28)
-                    emit_progress(min(progress, 98), f'Added batch {batch_idx + 1}/{total_batches}')
-                    
-            except Exception as e:
-                print(f'Error adding documents {i} to {i+batch_size}: {e}')
-                # If there's an error, we can try adding the documents one by one to identify the problematic document
-                for j in range(i, min(i + batch_size, len(documents))):
-                    try:
-                        collection.add(
-                            ids=[ids[j]],
-                            documents=[documents[j]],
-                            metadatas=[metadatas[j]],  # type: ignore
-                        )
-                    except Exception as e:
-                        print(f'Error adding document {j}: {e}')
+            collection.add(
+                ids=ids[i : i + batch_size],
+                documents=documents[i : i + batch_size],
+                metadatas=metadatas[i : i + batch_size],  # type: ignore
+            )
+
+            # Report progress
+            if total_batches > 0:
+                progress = 70 + int(((batch_idx + 1) / total_batches) * 28)
+                emit_progress(min(progress, 98), f'Added batch {batch_idx + 1}/{total_batches}')
 
         new_count = collection.count()
         dataset = Dataset.objects.get(dataset_name=dataset_name)

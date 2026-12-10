@@ -61,4 +61,24 @@ describe('OpenAI embedding selection', () => {
 			selectedEmbeddingModel: 'text-embedding-3-small',
 		}))
 	})
+
+	it('restricts advanced uploads to TEI despite a saved Ollama model', () => {
+		localStorage.setItem('upEmbeddingModelNodeState', JSON.stringify({
+			selectedEmbeddingModel: 'nomic-embed-text:latest', distanceFn: 'l2',
+		}))
+		const model = 'nomic-ai/nomic-embed-text-v1'
+		const settingsCallback = vi.fn()
+		render(<ReactFlowProvider>
+			<EmbeddingModelNode data={{
+				currentSettings: { ...defaultSettings, configuredEmbeddingModel: model },
+				settingsCallback,
+			}} />
+		</ReactFlowProvider>)
+		const select = screen.getByRole('option', { name: model }).closest('select')
+		if (!select) throw new Error('Embedding model selector not found')
+		expect(Array.from(select.options).map(option => option.value)).toEqual([model])
+		expect(select).toHaveValue(model)
+		expect(settingsCallback).toHaveBeenCalledWith(expect.objectContaining({selectedEmbeddingModel: model}))
+		localStorage.clear()
+	})
 })

@@ -117,6 +117,26 @@ def test_stream_failure_never_reports_success(endpoint, wire):
         list(OpenAICompatibleClient().generate(model='model', prompt='test', stream=True))
 
 
+@pytest.mark.parametrize('stream', [False, True])
+@pytest.mark.parametrize('reason, message', [
+    ('length', r'LLM_MAX_OUTPUT_TOKENS \(currently 128\).*Reasoning tokens'),
+    ('content_filter', 'blocked by the provider content filter'),
+])
+def test_finish_errors_distinguish_output_budget_from_filtering(endpoint, stream, reason, message):
+    endpoint.completion = {
+        'choices': [{'message': {'content': 'Partial answer'}, 'finish_reason': reason}],
+    }
+    endpoint.stream = (
+        'data: {"choices":[{"delta":{"content":"Partial answer"}}]}\n\n'
+        'data: ' + json.dumps({'choices': [{'delta': {}, 'finish_reason': reason}]})
+        + '\n\ndata: [DONE]\n\n'
+    )
+    with pytest.raises(ProviderError, match=message):
+        response = OpenAICompatibleClient().generate(model='model', prompt='test', stream=stream)
+        if stream:
+            list(response)
+
+
 def test_tool_calls_preserve_id_and_json_arguments(endpoint):
     call = {'id': 'call_1', 'type': 'function',
             'function': {'name': 'lookup', 'arguments': '{"id":42}'}}
@@ -182,6 +202,28 @@ def test_configured_provider_takes_precedence_for_openai_named_model(endpoint, m
     assert chat.status_code == 200
     assert chat.json()['content'] == 'Hello café'
     assert all(request[0] == '/v1/chat/completions' for request in endpoint.requests)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('path', ['ollama_generate', 'ollama_chat'])
+@pytest.mark.parametrize('stream', [False, True])
+def test_unknown_model_errors_are_actionable_and_sanitized(endpoint, path, stream):
+    endpoint.status = 404
+    response = APIClient().post('/api/' + path + '/', {
+        'model': 'gpt-oss:20b', 'prompt': 'hello',
+        'messages': [{'role': 'user', 'content': 'hello'}], 'stream': stream,
+    }, format='json')
+    if stream:
+        events = [json.loads(line) for line in response.streaming_content]
+        assert not any(event.get('type') == 'done' for event in events)
+        data = events[-1]
+    else:
+        assert response.status_code == 502
+        data = response.json()
+    assert data['error'] is True
+    assert 'HTTP 404' in data['error_message']
+    assert 'requested model ID' in data['error_message']
+    assert 'private' not in json.dumps(data)
 
 
 @pytest.mark.django_db

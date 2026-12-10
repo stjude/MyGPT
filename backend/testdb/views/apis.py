@@ -25,7 +25,7 @@ import queue
 import threading
 import httpx
 from ollama import Client as OllamaClient, ListResponse
-from ..llm_providers import OpenAICompatibleClient, provider_name, valid_model_name, direct_chat_dataset
+from ..llm_providers import OpenAICompatibleClient, ProviderError, provider_name, valid_model_name, direct_chat_dataset
 from django.contrib.auth.models import User
 from .openai_client import OpenAIResponsesClient, OpenAIResponseError, is_openai_model
 
@@ -68,6 +68,7 @@ from .document_processing import (
 
 from .embedding_utils import (
     get_embedding_model_ef,
+    resolve_embedding_model,
     # get_embedding_cutoff_distance,
     # add_embeddings_to_chunks,
     add_embeddings_to_qna
@@ -956,7 +957,10 @@ def add_zotero_dataset(request):
         library_id_r = request.POST.get('library_id')
         library_id_type_r = request.POST.get('library_id_type')
         collection_id_r = request.POST.get('collection_id')
-        embedding_model_request = request.POST.get('embedding_model')
+        try:
+            embedding_model_request = resolve_embedding_model(request.POST.get('embedding_model'))
+        except ValueError as error:
+            return Response({'error': True, 'error_message': str(error)}, status=400)
         use_bm25 = request.POST.get('use_bm25')
         chunking_method = request.POST.get('chunking_method')
         user_r = request.POST.get('user')
@@ -1052,6 +1056,12 @@ def _send_progress(progress_percentage, stage, message=''):
 def upload_documents(request):
     if request.method == 'POST':
         try:
+            embedding_model = resolve_embedding_model(request.POST.get('embedding_model'))
+        except ValueError as error:
+            return Response({'error': True, 'error_message': str(error)}, status=400)
+        if not embedding_model or not re.match(r'^[a-zA-Z0-9_/:\-.]+$', embedding_model):
+            return Response({'error': True, 'error_message': 'Invalid embedding model name'}, status=400)
+        try:
             # Get stream parameter - if True, send progress updates
             stream_progress = request.POST.get('stream_progress', 'false').lower() == 'true'
             
@@ -1084,14 +1094,7 @@ def upload_documents(request):
                     else:
                         yield on_progress('bm25_indexing', 50, 'BM25 indexing skipped')
                     
-                    # Validate embedding_model input
-                    embedding_model_request = request.POST.get('embedding_model')
                     distance_function = request.POST.get('distance_function')
-                    if not embedding_model_request or not re.match(r'^[a-zA-Z0-9_/:\-.]+$', embedding_model_request):
-                        yield json.dumps({'type': 'error', 'error': True, 'error_message': 'Invalid embedding model name'}) + '\n'
-                        return
-                    else:
-                        embedding_model = embedding_model_request
 
                     # Stage 3: Add to Chroma (50-100%)
                     yield on_progress('chroma_indexing', 50, 'Starting ChromaDB indexing...')
@@ -1163,13 +1166,7 @@ def upload_documents(request):
                 if use_bm25 == 'Yes':
                     index_document_by_bm25(dataset_name, language_of_docs)
                 
-                # Validate embedding_model input
-                embedding_model_request = request.POST.get('embedding_model')
                 distance_function = request.POST.get('distance_function')
-                if not embedding_model_request or not re.match(r'^[a-zA-Z0-9_/:\-.]+$', embedding_model_request):
-                    return Response({'error': True, 'error_message': 'Invalid embedding model name'}, content_type="application/json")
-                else:
-                    embedding_model = embedding_model_request
 
                 message = add_to_chroma(dataset_name, embedding_model, distance_function, chunking_method, reranker)
 
@@ -1220,6 +1217,10 @@ def _register_embedding_model(model_name, model_size, model_source):
 @api_view(['GET'])
 def get_frontend_settings(request):
     if request.method == 'GET':
+        try:
+            configured_embedding_model = resolve_embedding_model(None)
+        except ValueError as error:
+            return Response({'error': True, 'error_message': str(error)}, status=503)
         # check if settings exist
         if FrontEndSettings.objects.count() == 0:
             # create default settings
@@ -1242,6 +1243,10 @@ def get_frontend_settings(request):
             'django_login': frontend_settings.django_login,
             'disable_chat_without_login': frontend_settings.disable_chat_without_login
         }
+        if configured_embedding_model:
+            frontend_settings_obj['embedding_model'] = configured_embedding_model
+        if provider_name() != 'ollama':
+            frontend_settings_obj['llm_provider'] = provider_name()
         return Response({'settings':frontend_settings_obj})
 
 @api_view(['GET'])
@@ -1258,8 +1263,11 @@ def get_openai_status(request):
 @api_view(['GET'])
 def add_demo_dataset_api(request):
     if request.method == 'GET':
+        try:
+            embedding_model = resolve_embedding_model(request.GET.get('embedding_model'))
+        except ValueError as error:
+            return Response({'error': True, 'error_message': str(error)}, status=400)
         datasets = Dataset.objects.all()
-        embedding_model = request.GET.get('embedding_model')
         if datasets.count() > 0 and datasets.filter(dataset_name='MyGPT').count() > 0:
             datasets.get(dataset_name='MyGPT').delete()
         add_demo_dataset(embedding_model)
@@ -1268,8 +1276,11 @@ def add_demo_dataset_api(request):
 @api_view(['POST'])
 def add_video_library(request):
     if request.method == 'POST':
+        try:
+            embedding_model_f = resolve_embedding_model(request.POST.get('embedding_model'))
+        except ValueError as error:
+            return Response({'error': True, 'error_message': str(error)}, status=400)
         dataset_name_f = request.POST.get('dataset_name').replace(' ', '_')
-        embedding_model_f = request.POST.get('embedding_model')
         video_urls = request.POST.get('video_urls').split(',')
         playlist_url = request.POST.get('playlist_url')
         user = request.POST.get('user')
@@ -1290,7 +1301,7 @@ def add_video_library(request):
             dataset_name = dataset_name_f
 
         # Validate embedding_model input
-        if not embedding_model_f or not re.match(r'^[a-zA-Z0-9_\-:.]+$', embedding_model_f):
+        if not embedding_model_f or not re.match(r'^[a-zA-Z0-9_/:\-.]+$', embedding_model_f):
             return Response({'error': True, 'error_message': 'Invalid embedding model name'}, status=400)
         else:
             embedding_model = embedding_model_f
@@ -1591,8 +1602,8 @@ def ollama_generate(request):
                         'response': response.get('response', ''),
                         'thinking': response.get('thinking', '')
                     }, content_type="application/json")
-                except OpenAIResponseError as error:
-                    logger.exception("OpenAI generate request failed")
+                except (OpenAIResponseError, ProviderError) as error:
+                    logger.exception("Model generate request failed")
                     return Response({'error': True, 'error_message': str(error)}, status=502)
                 except Exception:
                     logger.exception("Ollama generate request failed")
@@ -1635,8 +1646,8 @@ def ollama_generate(request):
                     
                     # Signal completion
                     yield json.dumps({'type': 'done', 'content': '', 'done': True}) + '\n'
-                except OpenAIResponseError as error:
-                    logger.exception("Streaming OpenAI generate request failed")
+                except (OpenAIResponseError, ProviderError) as error:
+                    logger.exception("Streaming model generate request failed")
                     yield json.dumps({'error': True, 'error_message': str(error), 'done': True}) + '\n'
                 except Exception:
                     logger.exception("Streaming Ollama generate request failed")
@@ -1646,8 +1657,8 @@ def ollama_generate(request):
                 stream_response(),
                 content_type='application/x-ndjson'
             )
-        except OpenAIResponseError as error:
-            logger.exception("OpenAI generation configuration failed")
+        except (OpenAIResponseError, ProviderError) as error:
+            logger.exception("Model generation configuration failed")
             return Response({'error': True, 'error_message': str(error)}, status=400)
         except Exception:
             logger.exception("Invalid Ollama generate request")
@@ -1753,8 +1764,8 @@ def ollama_chat(request):
                         return_response['openai_output'] = message.get('openai_output', [])
                     
                     return Response(return_response, content_type="application/json")
-                except OpenAIResponseError as error:
-                    logger.exception("OpenAI chat request failed")
+                except (OpenAIResponseError, ProviderError) as error:
+                    logger.exception("Model chat request failed")
                     return Response({'error': True, 'error_message': str(error)}, status=502)
                 except Exception:
                     logger.exception("Ollama chat request failed")
@@ -1786,8 +1797,8 @@ def ollama_chat(request):
                     
                     # Signal completion
                     yield json.dumps({'type': 'done', 'content': '', 'done': True}) + '\n'
-                except OpenAIResponseError as error:
-                    logger.exception("Streaming OpenAI chat request failed")
+                except (OpenAIResponseError, ProviderError) as error:
+                    logger.exception("Streaming model chat request failed")
                     yield json.dumps({'error': True, 'error_message': str(error), 'done': True}) + '\n'
                 except Exception:
                     logger.exception("Streaming Ollama chat request failed")
@@ -1797,8 +1808,8 @@ def ollama_chat(request):
                 stream_response(),
                 content_type='application/x-ndjson'
             )
-        except OpenAIResponseError as error:
-            logger.exception("OpenAI chat configuration failed")
+        except (OpenAIResponseError, ProviderError) as error:
+            logger.exception("Model chat configuration failed")
             return Response({'error': True, 'error_message': str(error)}, status=400)
         except Exception:
             logger.exception("Invalid Ollama chat request")

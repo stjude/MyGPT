@@ -2,6 +2,7 @@ import { vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import Settings from '../components/Settings'
 import { DeveloperAPISettings } from '../components/DeveloperAPISettings'
+import Footer from '../components/Footer'
 import defaultSettings from '../utils/DefaultState'
 import { applyRuntimeConfig, getRuntimeConfig } from '../utils/runtimeConfig'
 
@@ -41,9 +42,10 @@ describe('Settings', () => {
         })
       }
 
-      if (urlStr.includes('api/tags') || urlStr.includes('/tags')) {
+      if (urlStr.includes('api/get_ollama_models/')) {
         return Promise.resolve({
-          json: () => Promise.resolve({ models: [] })
+          ok: true,
+          json: () => Promise.resolve({ provider: 'ollama', models: [] })
         })
       }
 
@@ -73,6 +75,39 @@ describe('Settings', () => {
     expect(global.fetch.mock.calls.some(([url]) => String(url).includes('/tags'))).toBe(false)
   })
 
+  it('replaces saved Ollama model IDs with the configured server catalog', async () => {
+    const fetch = global.fetch.getMockImplementation()
+    global.fetch.mockImplementation((url) => String(url).includes('api/get_ollama_models/')
+      ? Promise.resolve({ok: true, json: async () => ({
+          provider: 'vllm',
+          models: [{name: 'openai/gpt-oss-20b', quantization_level: 'unknown'}],
+        })})
+      : fetch(url))
+    const settingsCallback = vi.fn()
+    render(<Settings {...baseProps} currentSettings={{
+      ...defaultSettings, llms: ['gpt-oss:20b'], selectedLlm: 'gpt-oss:20b',
+    }} settingsCallback={settingsCallback} />)
+
+    await waitFor(() => expect(settingsCallback).toHaveBeenCalledWith(expect.objectContaining({
+      llms: ['openai/gpt-oss-20b'], selectedLlm: 'openai/gpt-oss-20b',
+    })))
+    expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/get_ollama_models/'), {method: 'POST'})
+    expect(global.fetch.mock.calls.some(([url]) => String(url).includes('/tags'))).toBe(false)
+  })
+
+  it('does not offer stale or invented model IDs when discovery fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const fetch = global.fetch.getMockImplementation()
+    global.fetch.mockImplementation((url) => String(url).includes('api/get_ollama_models/')
+      ? Promise.resolve({ok: false})
+      : fetch(url))
+    const settingsCallback = vi.fn()
+    render(<Settings {...baseProps} settingsCallback={settingsCallback} />)
+    await waitFor(() => expect(settingsCallback).toHaveBeenCalledWith(expect.objectContaining({
+      llms: [], selectedLlm: '',
+    })))
+  })
+
   it('renders expected panel tabs', () => {
     const { container } = render(<Settings {...baseProps} />)
 
@@ -86,6 +121,17 @@ describe('Settings', () => {
     expect(screen.queryByText('Prompt and LLM parameters')).not.toBeInTheDocument()
     expect(screen.queryByText('Embedding Models')).not.toBeInTheDocument()
     expect(screen.queryByText('Relevance score parameters')).not.toBeInTheDocument()
+  })
+
+  it.each([true, false])('checks vLLM without falling back to Ollama (available=%s)', async available => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    global.fetch.mockImplementation(url => Promise.resolve(String(url).includes('frontend_settings')
+      ? {ok: true, json: async () => ({settings: {llm_provider: 'vllm', model_provider: 'ollama'}})}
+      : {ok: available, json: async () => ({models: [{name: 'openai/gpt-oss-20b'}]})}))
+    render(<Footer frontendSettings={{}} onDisclaimerClick={vi.fn()} onFAQClick={vi.fn()} />)
+    await screen.findByText(available ? 'vLLM: Online' : 'vLLM: Offline')
+    expect(global.fetch.mock.calls.some(([url]) => String(url).includes('/tags'))).toBe(false)
+    warn.mockRestore()
   })
 
   it('shows Add New Library button when openUpload is provided', () => {

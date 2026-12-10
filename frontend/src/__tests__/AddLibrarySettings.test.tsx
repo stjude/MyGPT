@@ -3,6 +3,7 @@ import { vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import AddLibrarySettings from '../components/AddLibrarySettings'
 import UploadMenu from '../components/UploadMenu'
+import defaultSettings from '../utils/DefaultState'
 
 vi.mock('../components/FlowUpload', () => ({
 	default: () => <div>Advanced upload</div>,
@@ -80,6 +81,27 @@ describe('AddLibrarySettings draft state', () => {
 		reopenMenu()
 		expect(libraryNameInput()).toHaveValue('')
 		expect(localStorage.getItem('upUploadNodeState')).toBeNull()
+	})
+
+	it('posts the configured TEI model even when the saved upload selection is Ollama', () => {
+		const fetchMock = vi.fn<typeof fetch>(() => new Promise<Response>(() => {}))
+		vi.stubGlobal('fetch', fetchMock)
+		const file = new File(['synthetic document'], 'tei-paper.pdf', { type: 'application/pdf' })
+		render(<AddLibrarySettings
+			currentSettings={{
+				...defaultSettings,
+				configuredEmbeddingModel: 'nomic-ai/nomic-embed-text-v1',
+				selectedEmbeddingModel: 'nomic-embed-text:latest',
+				libraryName: 'TEI library',
+				docs: [{ title: 'TEI paper', file }],
+			}}
+			settingsCallback={vi.fn()}
+		/>)
+		fireEvent.click(screen.getByRole('button', { name: 'Upload documents' }))
+		expect(fetchMock).toHaveBeenCalledTimes(1)
+		const body = fetchMock.mock.calls[0][1]?.body
+		if (!(body instanceof FormData)) throw new Error('Upload request must contain FormData')
+		expect(body.get('embedding_model')).toBe('nomic-ai/nomic-embed-text-v1')
 	})
 
 	it('clears the library name, files, native input, and stored draft permanently', () => {

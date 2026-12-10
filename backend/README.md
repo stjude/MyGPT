@@ -7,7 +7,9 @@ The backend is a Django and Django REST Framework application. It serves the MyG
 - Docker Desktop with Docker Compose
 - A repository-root `.env_backend` file, created from `.env_backend.example`
 - A repository-root `.env_frontend` file for the full application Compose setup
-- A non-empty OpenAI API key for OpenAI mode, or an accessible Ollama server for local mode. If `OPENAI_API_KEY` is missing or blank, MyGPT defaults to Ollama.
+- An accessible model provider: Ollama (default), hosted OpenAI, or
+  [vLLM with Hugging Face TEI](../docs/model-providers.md#quick-start-vllm--hugging-face-tei).
+  No Ollama server is required when generation and embeddings use vLLM and TEI.
 
 Create the ignored environment files from the repository root if they do not already exist:
 
@@ -18,7 +20,7 @@ cp .env_frontend.example .env_frontend
 
 Set secure database and Django values in `.env_backend`. Do not commit either environment file, and do not put secrets in `.env_frontend`; `VITE_` values are exposed to browser clients.
 
-Set `OLLAMA_SERVER` in `.env_backend` to the server URL reachable from the
+For the Ollama provider, set `OLLAMA_SERVER` in `.env_backend` to the server URL reachable from the
 backend container, for example `OLLAMA_SERVER=https://your-ollama-server.example.org`.
 The backend uses this URL for model listing, generation, and embeddings; a
 frontend URL setting does not override it. The root Compose configuration reads
@@ -65,6 +67,75 @@ When `OPENAI_API_KEY` is non-empty, the model pickers show only OpenAI LLMs and 
 **Privacy and cost:** Selecting an OpenAI embedding model sends document chunks, retrieval questions, answer text used for scoring, and initial calibration examples to `https://api.openai.com/v1/embeddings`. These are paid API calls and require outbound HTTPS access. Only use this option with data approved for that service. Configure chunk sizes within the selected model's token limits; provider authentication, quota, and input-limit errors are not replaced with local embeddings.
 
 Create a new library and upload its documents to change embedding models. Existing vectors cannot be mixed with vectors from another model, even when their dimensions match. Existing local-library embeddings and the default Ollama model are unchanged. Custom OpenAI embedding model names can also be registered through `api/add_embedding_models/` with `source: "openai"`; cutoff calibration uses the existing backend pipeline rather than fixed guessed values.
+
+## OpenAI-compatible embeddings (TEI or vLLM)
+
+For installation commands, API checks, and uploading documents with no Ollama
+dependency, follow the
+[vLLM + Hugging Face TEI setup guide](../docs/model-providers.md#quick-start-vllm--hugging-face-tei).
+
+Generation and embeddings can use separate servers. For vLLM generation on port
+8001 and TEI serving `nomic-ai/nomic-embed-text-v1` on port 8002, set these values
+in the root `.env_backend`:
+
+```dotenv
+LLM_PROVIDER=vllm
+LLM_BASE_URL=http://host.docker.internal:8001/v1
+LLM_API_KEY=
+LLM_MAX_OUTPUT_TOKENS=8192
+OPENAI_API_KEY=
+EMBEDDING_BASE_URL=http://host.docker.internal:8002/v1
+EMBEDDING_MODEL=nomic-ai/nomic-embed-text-v1
+EMBEDDING_API_KEY=
+EMBEDDING_BATCH_SIZE=32
+EMBEDDING_DOCUMENT_PREFIX="search_document: "
+EMBEDDING_QUERY_PREFIX="search_query: "
+```
+
+These hostnames are for Docker Desktop; use `127.0.0.1` for a backend running
+directly on the host. Both servers must be reachable from the backend.
+Recreate it after changing the environment:
+
+```bash
+docker compose up -d --no-deps --force-recreate backend
+```
+
+The backend sends `model`, `input` (an array of strings), and
+`encoding_format: "float"` to **`POST /v1/embeddings`**, following the
+[OpenAI Embeddings API](https://platform.openai.com/docs/api-reference/embeddings/create)
+exposed by [TEI](https://huggingface.co/docs/text-embeddings-inference/main/en/quick_tour).
+It does not use TEI's native `/embed` route. `EMBEDDING_API_KEY` is optional for
+unauthenticated local servers; the hosted `OPENAI_API_KEY` is never sent to this
+endpoint. Batch size defaults to 32 to match TEI's default client batch limit.
+Errors propagate rather than falling back to hosted Hugging Face or OpenAI.
+
+Select the exact `EMBEDDING_MODEL` name when creating a **new** library (the upload
+API accepts it in the `embedding_model` field). The backend advertises this model
+to the frontend, which selects it for simple, advanced, Zotero, and video uploads.
+Saved Ollama selections are replaced in upload settings. When this service is
+configured, requests for any other embedding model are rejected before indexing;
+the backend does not fall back to Ollama, hosted Hugging Face, or local models.
+Omitting the model in an upload API request uses the configured model.
+Both `EMBEDDING_BASE_URL` and `EMBEDDING_MODEL` must be set together.
+The configured name is routed to
+the compatible endpoint before the legacy Hugging Face route, and is registered
+and calibrated on first use. Alternatively, register a model through
+`api/add_embedding_models/` with `source: "openai-compatible"`.
+Without this endpoint configuration, other embedding models retain their
+existing provider routes. Existing libraries built with a different embedding
+model must be re-uploaded into new libraries to use the configured service.
+
+Nomic requires different prefixes for documents and queries. The settings above
+preserve the significant trailing space; Chroma uses the document prefix for
+indexing and the query prefix for retrieval. Prefixes and model names are saved
+with collection configuration, but endpoint URLs and credentials are read from
+the backend environment, not stored in collections. Leave prefixes empty for
+models that do not require them.
+
+Do not point an existing library at different weights, pooling, normalization,
+or prefixes, even if the dimensions match. Re-index into a new library instead.
+This configuration does not migrate existing vectors or change saved library
+model selections. Only send data approved for the configured endpoint.
 
 ## OpenAI LLMs
 
