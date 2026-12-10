@@ -247,9 +247,21 @@ Optional model-specific settings:
 
 `temperature` and `top_p` are forwarded; `top_k` is vLLM-only. Ollama's `think`
 field is not forwarded. Returned reasoning is separated from answer text.
-Settings hide Ollama downloads for remote providers. The legacy frontend
+Settings hide generation-model downloads for remote generation providers. The legacy frontend
 `LLM_server_API_specs` setting may remain `ollama`; the backend selects the provider.
 Remote translation uses the selected model instead of `translategemma:latest`.
+
+### Model downloads
+
+vLLM and TEI models are selected, downloaded, and served by the deployment
+operator outside MyGPT. MyGPT never tries to install models on those servers.
+If embeddings use Ollama, the embedding download workflow explicitly uses
+`OLLAMA_SERVER` for discovery and pulls, independently of `LLM_PROVIDER`.
+Its requests use `?purpose=embedding` on `api/get_ollama_models/` and
+`api/ollama_pull_model/`; generation discovery continues to use the configured
+generation provider. Downloaded embeddings are registered with `source: "ollama"`,
+not as generation models. When TEI/another compatible embedding endpoint is
+configured, embedding download controls are hidden.
 
 ## Output limits for reasoning models
 

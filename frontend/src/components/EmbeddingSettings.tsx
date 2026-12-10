@@ -13,7 +13,7 @@ const EmbeddingSettings = (props: {
 	
 	let currentSettings = props.currentSettings
 	const embeddingModels = getEmbeddingModels({ ...currentSettings, embedding_models: props.embeddingModels })
-	let embeddingModelsDownload = currentSettings.model_provider === 'openai' ? [] : ['nomic-embed-text:latest', 'snowflake-arctic-embed:latest', 'bge-m3:latest', 'mxbai-embed-large:latest']
+	let embeddingModelsDownload = ['nomic-embed-text:latest', 'snowflake-arctic-embed:latest', 'bge-m3:latest', 'mxbai-embed-large:latest']
 	const [embeddingModelToLoad, setEmbeddingModelToLoad] = useState('')
 	const [message, setMessage] = useState('')
 	const [modelLoaded, setModelLoaded] = useState(false)
@@ -34,7 +34,10 @@ const EmbeddingSettings = (props: {
 
 			// fetch using async await
 			const postData = async () => {
-				const response = await fetch(`${window.mygptRuntimeConfig.backendApiUrl}api/ollama_pull_model/`, {body, method: 'POST'})
+				const response = await fetch(`${window.mygptRuntimeConfig.backendApiUrl}api/ollama_pull_model/?purpose=embedding`, {
+					body, method: 'POST', headers: {'Content-Type': 'application/json'},
+				})
+				if (!response.ok) throw new Error('Unable to download the embedding model from Ollama')
 				const reader:any = response.body?.getReader()
 				if (!reader) {
 					setMessage('No streaming response from server')
@@ -45,9 +48,6 @@ const EmbeddingSettings = (props: {
 				let buffer = ''
 
 				const markDownloadSuccess = () => {
-					let new_embedding_models = props.embeddingModels
-					new_embedding_models.push(model_name)
-					currentSettings.selectedEmbeddingModel = model_name
 					setMessage('success')
 					setProgressPercent(100)
 					setModelLoaded(true)
@@ -118,17 +118,17 @@ const EmbeddingSettings = (props: {
 			// check if the api is available
 			const check = async () => {
 				try {
-					const r = await fetch(`${window.mygptRuntimeConfig.backendApiUrl}api/get_ollama_models/`, { method: 'POST' })
+					const r = await fetch(`${window.mygptRuntimeConfig.backendApiUrl}api/get_ollama_models/?purpose=embedding`, { method: 'POST' })
+					if (!r.ok) throw new Error('Ollama Server unavailable')
 					const data = await r.json()
 					const hasModelList = Array.isArray(data?.models)
 					if (!hasModelList) {
 						throw new Error('Invalid response structure')
 					}
 					console.log('API is available')
-					postData()
-				} catch {
-					console.log('API is not available')
-					setMessage('API is not available (Ollama Server unavailable)')
+					await postData()
+				} catch (error) {
+					setMessage(error instanceof Error ? error.message : 'Embedding model download failed')
 				}
 			}
 			check()
@@ -148,13 +148,15 @@ const EmbeddingSettings = (props: {
 
 	// add new model to backend API
 	useEffect(() => {
-		if(message === 'success' && embeddingModelToLoad !== '' && currentSettings.selectedEmbeddingModel !== ''){
+		if(message === 'success' && embeddingModelToLoad !== ''){
 			// const model = currentSettings.selectedEmbeddingModel.toLowerCase()
 			const postData = async () => {
-				const response = await fetch(`${window.mygptRuntimeConfig.backendApiUrl}api/get_ollama_models/`, {method: 'POST'})
+				const response = await fetch(`${window.mygptRuntimeConfig.backendApiUrl}api/get_ollama_models/?purpose=embedding`, {method: 'POST'})
+				if (!response.ok) throw new Error('Unable to refresh Ollama embedding models')
 				const data = await response.json()
 				// const llm = data.models.filter((model:any) => model.name.split(':')[0] === currentSettings.selectedEmbeddingModel.toLowerCase())[0]
-				const llm = data.models.filter((model:any) => model.name === currentSettings.selectedEmbeddingModel.toLowerCase())[0]
+				const llm = data.models.find((model:any) => model.name === embeddingModelToLoad)
+				if (!llm) throw new Error('Downloaded embedding model was not found on Ollama')
 				// convert bytes to GB
 				const llm_size = llm.size* 1e-9
 				const llm_size_gb = llm_size.toFixed(2)
@@ -171,24 +173,29 @@ const EmbeddingSettings = (props: {
 					keepalive: true,
 					setTimeout: 10000,
 					body: JSON.stringify({
-						'llms': [{ 
+						'embedding_models': [{
 							'name': llm.name,
 							'size': llm_size_gb,
+							'source': 'ollama',
 						}]})
 				}
-				let llm_endpoint = 'add_ollama_models'
-				fetch(`${window.mygptRuntimeConfig.backendApiUrl}api/${llm_endpoint}/?format=json`, requestOptions)
-					.then(response => response.json())
-					.then((data:any) => {
-						props.settingsCallback({...currentSettings, embeddingModels:llm.name})
-						setEmbeddingModelToLoad('')
-						console.log('Success:', data)
-					})
+				const registration = await fetch(`${window.mygptRuntimeConfig.backendApiUrl}api/add_embedding_models/?format=json`, requestOptions)
+				const result = await registration.json()
+				if (!registration.ok || !result.added) throw new Error('Unable to register the downloaded Ollama embedding model')
+				props.settingsCallback({
+					...currentSettings,
+					embedding_models: [...new Set([...props.embeddingModels, llm.name])],
+					selectedEmbeddingModel: llm.name,
+				})
+				setEmbeddingModelToLoad('')
 			}
-			postData()
+			postData().catch(error => {
+				setModelLoaded(false)
+				setMessage(error instanceof Error ? error.message : 'Embedding model registration failed')
+			})
 		}
 	// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [message, currentSettings.selectedEmbeddingModel])
+	}, [message, embeddingModelToLoad])
 
 	  return (
 		<div className='px-8 py-2 divide-y'>
@@ -223,9 +230,9 @@ const EmbeddingSettings = (props: {
 				</div>
 			</div>
 			{ 
-				currentSettings.restriction_without_login || currentSettings.model_provider === 'openai' ? <></> :
+				currentSettings.restriction_without_login || currentSettings.configuredEmbeddingModel ? <></> :
 				<div className='flex flex-col justify-start my-4'>
-					<div className='text-nav dark:text-nav-dark px-2 flex justify-start my-2 text-lg font-semibold'> embeddingModels ready to download </div>
+					<div className='text-nav dark:text-nav-dark px-2 flex justify-start my-2 text-lg font-semibold'> Ollama embedding models ready to download </div>
 					{ 
 						message === '' ? <></> :
 						<div className={'ml-2 text-nav dark:text-nav-dark px-2 py-2 rounded-md' + (modelLoaded ? ' bg-green-200' : ' bg-orange-200')}>

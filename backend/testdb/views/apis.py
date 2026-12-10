@@ -1818,9 +1818,10 @@ def ollama_chat(request):
 @api_view(['POST'])
 def get_ollama_models(request):
     if request.method == 'POST':
+        embedding_request = request.query_params.get('purpose') == 'embedding'
         models = []
         try:
-            if provider_name() != 'ollama':
+            if not embedding_request and provider_name() != 'ollama':
                 for name in OpenAICompatibleClient().list_models():
                     _register_ollama_model(name, '0')
                     models.append({'name': name, 'direct_chat_dataset': direct_chat_dataset(name),
@@ -1835,7 +1836,7 @@ def get_ollama_models(request):
                 if model.size is not None and model.size > 0:
                     if model.details:
                         quantization_level = model.details.get('quantization_level', 'unknown')
-                        if quantization_level != 'F16':
+                        if not embedding_request and quantization_level != 'F16':
                             _register_ollama_model(
                                 model.model,
                                 f"{(model.size * 1e-9):.2f}",
@@ -1856,7 +1857,7 @@ def get_ollama_models(request):
         
 @api_view(['POST'])
 def ollama_pull_model(request):
-    if provider_name() != 'ollama':
+    if request.query_params.get('purpose') != 'embedding' and provider_name() != 'ollama':
         return Response({'error': True, 'error_message': 'Configure served models on the model server; this provider does not support downloads.'}, status=400)
     if request.method == 'POST':
         json_request = JSONParser().parse(request)

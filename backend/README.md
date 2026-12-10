@@ -139,7 +139,7 @@ model selections. Only send data approved for the configured endpoint.
 
 ## OpenAI LLMs
 
-With a non-empty **`OPENAI_API_KEY`**, MyGPT automatically selects OpenAI mode. The only LLM currently offered is **`gpt-6-luna`** (the default), and embedding choices are **`text-embedding-3-small`** (the default), **`text-embedding-3-large`**, and **`text-embedding-ada-002`**. Ollama model discovery and download controls are skipped/hidden in this mode. The backend calls the OpenAI **Responses API** at `https://api.openai.com/v1/responses`, using the same backend-only key as embeddings.
+With a non-empty **`OPENAI_API_KEY`**, MyGPT automatically selects OpenAI mode. The only LLM currently offered is **`gpt-6-luna`** (the default), and embedding choices are **`text-embedding-3-small`** (the default), **`text-embedding-3-large`**, and **`text-embedding-ada-002`**. Ollama generation-model discovery and download controls are skipped/hidden in this mode. Explicit Ollama embedding downloads remain independent of the generation provider; they use `OLLAMA_SERVER`, not OpenAI/vLLM. When a TEI/compatible embedding endpoint is configured, embedding download controls are hidden and its models are managed outside MyGPT. The backend calls the OpenAI **Responses API** at `https://api.openai.com/v1/responses`, using the same backend-only key as embeddings.
 
 1. Create a key at [OpenAI API keys](https://platform.openai.com/api-keys), enable API billing, and allow Responses API access. Your project must have access to the selected model; the configured model name does not guarantee availability.
 2. Set `OPENAI_API_KEY=<your-key>` in the root `.env_backend`.

@@ -3,6 +3,7 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 from rest_framework.test import APIClient
@@ -183,6 +184,64 @@ def test_mygpt_http_endpoints_use_adapter_for_rag_and_direct_chat(endpoint):
     chat['stream'] = True
     response = api.post('/api/ollama_chat/', chat, format='json')
     assert json.loads(list(response.streaming_content)[-1])['type'] == 'done'
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('provider', ['openai', 'vllm'])
+def test_ollama_embedding_discovery_and_pulls_are_independent_of_generation(monkeypatch, provider):
+    monkeypatch.setenv('LLM_PROVIDER', provider)
+    monkeypatch.setenv('OLLAMA_SERVER', 'http://ollama-embeddings:11434')
+    with patch('testdb.views.apis.OllamaClient') as ollama, patch(
+        'testdb.views.apis.OpenAICompatibleClient',
+    ) as generation, patch('testdb.views.apis._register_ollama_model') as register_llm:
+        ollama.return_value.list.return_value = SimpleNamespace(models=[
+            SimpleNamespace(model='nomic-embed-text:latest', size=200_000_000, details={
+                'family': 'nomic-bert', 'quantization_level': 'Q8_0',
+            }),
+        ])
+        ollama.return_value.pull.return_value = iter([
+            {'status': 'downloading', 'digest': 'layer', 'total': 100, 'completed': 100},
+        ])
+        api = APIClient()
+        models = api.post('/api/get_ollama_models/?purpose=embedding', {}, format='json')
+        assert models.status_code == 200
+        assert models.json()['provider'] == 'ollama'
+        assert models.json()['models'][0]['name'] == 'nomic-embed-text:latest'
+        pull = api.post('/api/ollama_pull_model/?purpose=embedding', {
+            'name': 'nomic-embed-text:latest',
+        }, format='json')
+        assert pull.status_code == 200
+        events = [json.loads(line) for line in pull.streaming_content]
+        assert events[-1]['done'] and not events[-1].get('error')
+        ollama.assert_called_with(host='http://ollama-embeddings:11434')
+        ollama.return_value.pull.assert_called_once_with(model='nomic-embed-text:latest', stream=True)
+        register_llm.assert_not_called()
+        generation.assert_not_called()
+        assert api.post('/api/ollama_pull_model/', {'name': 'model'}, format='json').status_code == 400
+
+
+@pytest.mark.django_db
+def test_ollama_embedding_discovery_failure_does_not_fall_back_to_generation_provider(monkeypatch):
+    monkeypatch.setenv('LLM_PROVIDER', 'vllm')
+    with patch('testdb.views.apis.OllamaClient') as ollama, patch(
+        'testdb.views.apis.OpenAICompatibleClient',
+    ) as generation:
+        ollama.return_value.list.side_effect = RuntimeError('Ollama unavailable')
+        response = APIClient().post('/api/get_ollama_models/?purpose=embedding', {}, format='json')
+        assert response.status_code == 500
+        assert response.json()['error']
+        generation.assert_not_called()
+
+
+@pytest.mark.django_db
+def test_embedding_downloads_reject_huggingface_model_ids_without_contacting_servers(monkeypatch):
+    monkeypatch.setenv('LLM_PROVIDER', 'vllm')
+    with patch('testdb.views.apis.OllamaClient') as ollama:
+        response = APIClient().post('/api/ollama_pull_model/?purpose=embedding', {
+            'name': 'nomic-ai/nomic-embed-text-v1',
+        }, format='json')
+        assert response.json()['error_message'] == 'Invalid model name'
+        ollama.assert_not_called()
 
 
 @pytest.mark.django_db
