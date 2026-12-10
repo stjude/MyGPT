@@ -257,20 +257,8 @@ export const DeveloperAPISettings: React.FC<DeveloperAPISettingsProps> = ({
 				setInstalledModels(modelNames)
 				setOllamaOnline(modelNames.length > 0 || Boolean(data.models))
 			} else {
-				// Fallback to direct local Ollama check
-				try {
-					const directRes = await fetch(`${ollamaUrl}/api/tags`)
-					if (directRes.ok) {
-						const directData = await directRes.json()
-						const names = (directData.models || []).map((m: any) => m.name)
-						setInstalledModels(names)
-						setOllamaOnline(true)
-					} else {
-						setOllamaOnline(false)
-					}
-				} catch {
-					setOllamaOnline(false)
-				}
+				setInstalledModels([])
+				setOllamaOnline(false)
 			}
 		} catch {
 			setOllamaOnline(false)

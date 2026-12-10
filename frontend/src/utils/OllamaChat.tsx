@@ -21,12 +21,15 @@ export const OllamaChatStreamWithToolSupport = async (body:any, setAnswer:any, M
 	const toolCalls = Array.isArray(data.tool_calls)
 		? data.tool_calls
 		: (data.tool_calls ? [data.tool_calls] : [])
+	if (returnToolResponse && !toolCalls.length) {
+		return { content: '', answerReceived: true }
+	}
 	if (toolCalls.length > 0){
 		let body_json = JSON.parse(body)
 		body_json.stream = false
 		let messages = body_json.messages || []
 		messages.push({
-			role: 'assistant', content: data.content || '', tool_calls: toolCalls,
+			role: 'assistant', content: data.content || (toolCalls.some((call:any) => call.id) ? null : ''), tool_calls: toolCalls,
 			...(data.openai_output ? { openai_output: data.openai_output } : {}),
 		})
 		// handle tool calls here
@@ -51,6 +54,7 @@ export const OllamaChatStreamWithToolSupport = async (body:any, setAnswer:any, M
 					role: 'tool',
 					tool_call_id: call.id,
 					tool_name: callName,
+					...(call.id ? {tool_call_id: call.id} : {}),
 					content: JSON.stringify({ error: `Tool not found: ${callName}` })
 				})
 				toolResponse += JSON.stringify({ error: `Tool not found: ${callName}` })
@@ -92,8 +96,8 @@ export const OllamaChatStreamWithToolSupport = async (body:any, setAnswer:any, M
 	} else {
 		content = data.content || ''
 		setAnswer(content)
-		answerReceived = content.length > 0
+		if (setThought) setThought(data.thinking || '')
+		answerReceived = Boolean(content)
 	}
-	
 	return {content, answerReceived}
 }

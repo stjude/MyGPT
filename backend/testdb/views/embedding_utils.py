@@ -14,22 +14,46 @@ from tqdm import tqdm
 from ..models import EmbeddingModel, Question, Answer, chunks, Dataset, Papers, Videos
 from .embedding_functions import (
     HuggingFaceEmbeddingFunction, OllamaEmbeddingFunction, OpenAIEmbeddingFunction,
-    OPENAI_EMBEDDING_MODELS,
+    OpenAICompatibleEmbeddingFunction, OPENAI_EMBEDDING_MODELS,
 )
+
+
+def resolve_embedding_model(requested_model):
+    configured_model = os.environ.get('EMBEDDING_MODEL', '').strip()
+    endpoint = os.environ.get('EMBEDDING_BASE_URL', '').strip()
+    if configured_model or endpoint:
+        if not configured_model or not endpoint:
+            raise ValueError('Set both EMBEDDING_BASE_URL and EMBEDDING_MODEL for the embedding service')
+        if requested_model and requested_model != configured_model:
+            raise ValueError(
+                f'This server only allows the configured embedding model: {configured_model}. '
+                'Refresh the upload settings. Existing libraries using another model must be re-uploaded.'
+            )
+        return configured_model
+    return requested_model
 
 
 @transaction.atomic
 def get_embedding_model_ef(embedding_model_request, add_distances=False):
     """Get the embedding function for the specified model"""
+    embedding_model_request = resolve_embedding_model(embedding_model_request)
+    configured_model = os.environ.get('EMBEDDING_MODEL', '').strip()
+    compatible = bool(configured_model) and embedding_model_request == configured_model
+    default_source = (
+        'openai-compatible' if compatible else
+        'openai' if embedding_model_request in OPENAI_EMBEDDING_MODELS else 'sentence-transformer'
+    )
     embedding_model_record, add_embedding_model_distances = EmbeddingModel.objects.get_or_create(
         model_name=embedding_model_request,
-        defaults={'model_source': 'openai' if embedding_model_request in OPENAI_EMBEDDING_MODELS else 'sentence-transformer'},
+        defaults={'model_source': default_source},
     )
     embedding_model = embedding_model_record.model_name
     embedding_model_source = embedding_model_record.model_source
         
     # use multi-qa-MiniLM-L6-cos-v1 embedding function
-    if embedding_model_source == 'openai' or embedding_model in OPENAI_EMBEDDING_MODELS:
+    if compatible or embedding_model_source == 'openai-compatible':
+        embedding_model_ef = OpenAICompatibleEmbeddingFunction(model_name=embedding_model)
+    elif embedding_model_source == 'openai' or embedding_model in OPENAI_EMBEDDING_MODELS:
         embedding_model_ef = OpenAIEmbeddingFunction(model_name=embedding_model)
     elif embedding_model == 'all-MiniLM-L6-v2':
         embedding_model_ef = embedding_functions.DefaultEmbeddingFunction()
@@ -174,7 +198,7 @@ def add_embeddings_to_qna(text, text_type='question', embedding_model_request='m
     embedding_model_ef = get_embedding_model_ef(embedding_model_request)
 
     # get embeddings
-    embedding = embedding_model_ef([text])
+    embedding = embedding_model_ef.embed_query([text]) if text_type == 'question' else embedding_model_ef([text])
 
     if text_type == 'question':
         question_obj = Question.objects.filter(question_text=text)

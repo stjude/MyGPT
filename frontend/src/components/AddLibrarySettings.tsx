@@ -16,6 +16,8 @@ const AddLibrarySettings = (props: {
 	const stateKey = 'upUploadNodeState';
 	const safeCurrentSettings = props.currentSettings || {}
 	const embeddingModels = getEmbeddingModels(safeCurrentSettings)
+	const selectedEmbeddingModel = embeddingModels.includes(safeCurrentSettings.selectedEmbeddingModel)
+		? safeCurrentSettings.selectedEmbeddingModel : embeddingModels[0]
 	const getInitialUploadNodeData = () => {
 		if (typeof safeCurrentSettings.libraryName === 'string' || Array.isArray(safeCurrentSettings.docs) || safeCurrentSettings.languageOfDocs) {
 			return {
@@ -174,7 +176,7 @@ const AddLibrarySettings = (props: {
 		formData.append('library_id', libraryId)
 		formData.append('library_id_type', libraryIdType)
 		formData.append('collection_id', collectionId)
-		formData.append('embedding_model', currentSettings.selectedEmbeddingModel)
+		formData.append('embedding_model', selectedEmbeddingModel)
 		formData.append('use_overlap', useOverlap)
 		formData.append('chunking_method', chunkingMethod)
 		formData.append('chunk_size', chunkSize)
@@ -222,7 +224,7 @@ const AddLibrarySettings = (props: {
 			const formData = new FormData()
 			
 			formData.append('dataset_name', UploadLibraryName)
-			formData.append('embedding_model', currentSettings.selectedEmbeddingModel)
+			formData.append('embedding_model', selectedEmbeddingModel)
 			formData.append('user', props.user ? props.user.user.replace(', ','_'): '-')
 			formData.append('user_email', props.user ? props.user.user_email : '-')
 			formData.append('user_group', props.user && props.user.isAdmin ? 'admin' : 'user')
@@ -358,7 +360,7 @@ const AddLibrarySettings = (props: {
 			const formData = new FormData()
 			
 			formData.append('dataset_name', videoLibraryName)
-			formData.append('embedding_model', currentSettings.selectedEmbeddingModel)
+			formData.append('embedding_model', selectedEmbeddingModel)
 			formData.append('user', props.user ? props.user.user: '')
 			formData.append('user_email', props.user ? props.user.user_email : '')
 			formData.append('user_group', props.user && props.user.isAdmin ? 'admin' : 'user')
@@ -532,7 +534,7 @@ const AddLibrarySettings = (props: {
 						<DropdownOptions
 							width={'280px'}
 							optionsList={embeddingModels}
-							defaultOption={currentSettings.selectedEmbeddingModel}
+							defaultOption={selectedEmbeddingModel}
 							dropDownCallback={(option:string)=>{
 								props.settingsCallback({...currentSettings, selectedEmbeddingModel: option})
 							}}
@@ -739,7 +741,7 @@ const AddLibrarySettings = (props: {
 								<DropdownOptions
 									width={'270px'}
 									optionsList={embeddingModels}
-									defaultOption={currentSettings.selectedEmbeddingModel}
+									defaultOption={selectedEmbeddingModel}
 									dropDownCallback={(option:string)=>{
 										props.settingsCallback({...currentSettings, selectedEmbeddingModel: option})
 									}}
@@ -920,7 +922,7 @@ const AddLibrarySettings = (props: {
 						<DropdownOptions
 							width={'280px'}
 							optionsList={embeddingModels}
-							defaultOption={currentSettings.selectedEmbeddingModel}
+							defaultOption={selectedEmbeddingModel}
 							dropDownCallback={(option:string)=>{
 								props.settingsCallback({...currentSettings, selectedEmbeddingModel: option})
 							}}

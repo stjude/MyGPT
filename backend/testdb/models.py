@@ -34,6 +34,7 @@ embedding_model_source = (
 	('sentence-transformer', 'sentence-transformer'),
 	('huggingface', 'huggingface'),
 	('openai', 'openai'),
+	('openai-compatible', 'openai-compatible'),
 )
 
 chunking_methods_choice = (

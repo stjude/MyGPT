@@ -190,7 +190,8 @@ class DatasetAPITests(TestCase):
 
 		self.assertEqual(response.status_code, 200)
 		self.assertEqual(response.json()['settings'], {
-			'model_provider': 'ollama',
+			'llm_provider': 'ollama',
+			'embedding_provider': 'local',
 			'show_no_context_switch': False,
 			'restriction_without_login': False,
 			'azure_login': False,
@@ -199,17 +200,21 @@ class DatasetAPITests(TestCase):
 		})
 
 	def test_frontend_settings_selects_provider_without_exposing_key(self):
-		for key, provider in (('test-only-key', 'openai'), ('', 'ollama'), ('   ', 'ollama')):
+		for key, provider in (('test-only-key', 'openai-responses'), ('', 'ollama'), ('   ', 'ollama')):
 			with self.subTest(provider=provider, blank=not key.strip()), patch.dict('os.environ', {'OPENAI_API_KEY': key}):
 				response = APIClient().get(reverse('frontend_settings'))
-				self.assertEqual(response.json()['settings']['model_provider'], provider)
+				self.assertEqual(response.json()['settings']['llm_provider'], provider)
+				self.assertEqual(response.json()['settings']['embedding_provider'], 'openai' if key.strip() else 'local')
+				config = APIClient().get(reverse('llm_provider'))
+				self.assertEqual(config.json(), {'provider': provider, 'supports_pull': provider == 'ollama'})
 				self.assertNotIn('OPENAI_API_KEY', response.json()['settings'])
 				self.assertNotIn('test-only-key', response.content.decode())
 
 	@patch.dict('os.environ', {}, clear=True)
 	def test_frontend_settings_defaults_to_ollama_when_key_is_absent(self):
 		response = APIClient().get(reverse('frontend_settings'))
-		self.assertEqual(response.json()['settings']['model_provider'], 'ollama')
+		self.assertEqual(response.json()['settings']['llm_provider'], 'ollama')
+		self.assertEqual(response.json()['settings']['embedding_provider'], 'local')
 
 	@patch('testdb.views.apis.add_demo_dataset')
 	def test_add_demo_dataset_delegates_to_dataset_service(self, add_demo_dataset):

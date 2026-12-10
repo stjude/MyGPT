@@ -55,6 +55,10 @@
 
 # MyGPT
 
+For vLLM generation with Hugging Face Text Embeddings Inference (TEI), see the
+[vLLM + TEI setup guide](docs/model-providers.md#quick-start-vllm--hugging-face-tei).
+Ollama remains the default.
+
 ChatGPT has revolutionized creative occupations, but tasks requiring factual backing suffer from generalized models and limitations such as hallucinations and inconsistency. Here, we present MyGPT — an open-source Large Language Model (LLM) pipeline to ask questions for content from a curated list of publications or video/audio lectures. MyGPT minimizes hallucination by providing a context for the question and generates accurate answers with source citing. MyGPT can run on personal devices or cloud infrastructures and can help with complex tasks such as literature review and learning. 
 
 **Research article:** The MyGPT article is published in *Nature Communications*, volume 17, article 11939 (2026). Read the article via DOI [10.1038/s41467-026-78509-6](https://doi.org/10.1038/s41467-026-78509-6). See [Citation](#citation) for citation details.
@@ -72,7 +76,7 @@ ChatGPT has revolutionized creative occupations, but tasks requiring factual bac
 We have divided the MyGPT pipeline architecture into three sections: 
 1. <ins>User interface (UI)</ins>: The UI is the front-end of the pipeline. It is a web application that allows users to interact with the pipeline. The UI is built using ReactJS.
 2. <ins>Backend server</ins>: The backend server is responsible for handling requests from the UI and sending them to the LLM server. The backend server is built using Python Django.
-3. <ins>LLM provider</ins>: Answers can be generated with the OpenAI Responses API (default: `gpt-6-luna`) or a local Ollama server.
+3. <ins>LLM provider</ins>: Answers can be generated with Ollama, vLLM/OpenAI-compatible servers, or the OpenAI Responses API (default hosted model: `gpt-6-luna`). Embeddings can independently use Hugging Face TEI through the OpenAI Embeddings API.
 
 ## Installation
 
@@ -92,7 +96,7 @@ Replace the placeholders in `.env_backend` with secure values and configure publ
 
 See [Configure backend secrets](./backend/README.md#configure-backend-secrets) to generate `SECRET_KEY` locally and create `HUGGINGFACE_API_KEY` with the appropriate Hugging Face permissions.
 
-Provider selection is automatic: a non-empty `OPENAI_API_KEY` in `.env_backend` enables only OpenAI LLM and embedding choices, defaulting to **`gpt-6-luna`** and **`text-embedding-3-small`**. A missing, empty, or whitespace-only key enables Ollama mode with local defaults. See [OpenAI setup](./backend/README.md#openai-llms). Recreate the backend after changing the key and reload the browser; the key is never sent to the frontend.
+With the default `LLM_PROVIDER=ollama`, a non-empty `OPENAI_API_KEY` in `.env_backend` enables hosted OpenAI mode, defaulting to **`gpt-6-luna`** and **`text-embedding-3-small`**. A missing, empty, or whitespace-only key uses local defaults. A separately configured TEI service takes precedence for embedding choices. See [OpenAI setup](./backend/README.md#openai-llms) or the vLLM + TEI option below. Recreate the backend after changing the environment and reload the browser; keys are never sent to the frontend.
 
 Optional [OpenAI embeddings](./backend/README.md#openai-embeddings-optional) use the same backend-only `OPENAI_API_KEY`. Select `text-embedding-3-small`, `text-embedding-3-large`, or `text-embedding-ada-002` when uploading a new library; no model download is needed. OpenAI requests send input text to OpenAI and incur API charges; use only approved data.
 
@@ -102,6 +106,23 @@ MyGPT can be installed on following environments:
 - [Personal Computer](#personal-computer)
 - [Server/VM with GPU](#server-or-vm-with-gpu)
 - [Cloud services (Azure)](#cloud-services-azure)
+
+### vLLM + Hugging Face TEI (without Ollama)
+
+Use **vLLM** for generation and **Hugging Face Text Embeddings Inference (TEI)**
+for document/query embeddings. Both use OpenAI-compatible APIs:
+
+| Service | Example model | Port |
+| --- | --- | --- |
+| vLLM Chat Completions | `openai/gpt-oss-20b` | 8001 |
+| TEI Embeddings | `nomic-ai/nomic-embed-text-v1` | 8002 |
+
+Follow the [step-by-step setup guide](docs/model-providers.md#quick-start-vllm--hugging-face-tei)
+for macOS/Linux server commands, backend environment settings, Docker networking,
+API checks, and troubleshooting. No Ollama server is required for generation or
+embeddings in this setup. Keep `OPENAI_API_KEY` blank for this local-only profile.
+The upload UI selects the configured TEI model; existing libraries must be
+re-uploaded into new libraries to change their embedding model.
 
 ### Desktop Application
 

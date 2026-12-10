@@ -6,6 +6,8 @@ export const openAIEmbeddingModels = [
 
 export const openAILlms = ['gpt-6-luna']
 export const isOpenAIModel = (model: string) => openAILlms.includes(model) || model.startsWith('openai:')
+export const usesOpenAIResponses = (settings: { llm_provider?: string }) =>
+	settings.llm_provider === 'openai-responses'
 const configuredLlm = import.meta.env.VITE_DEFAULT_LLM || ''
 const defaultLlm = configuredLlm && !isOpenAIModel(configuredLlm) ? configuredLlm : 'llama3:latest'
 
@@ -27,7 +29,8 @@ const defaultSettings = {
 		{key: 'developer_api', text: 'Developer / API'},
 	],
 	selectedPanel: 'datasets',
-	model_provider: 'ollama',
+	llm_provider: 'ollama',
+	embedding_provider: 'local',
 	llms: [defaultLlm],
     defaultLlm,
 	selectedLlm: defaultLlm,
@@ -39,6 +42,7 @@ const defaultSettings = {
 	datasetsUpdated: false,
     defaultEmbeddingModel: 'nomic-embed-text:latest',
 	selectedEmbeddingModel: 'nomic-embed-text:latest',
+	configuredEmbeddingModel: '',
 	embedding_models: [
 		'multi-qa-MiniLM-L6-cos-v1',
 		'all-MiniLM-L6-v2',
@@ -116,31 +120,41 @@ const defaultSettings = {
 
   export default defaultSettings;
 
-export const getEmbeddingModels = (settings: { model_provider?: string; embedding_models?: string[] }) =>
-	settings.model_provider === 'openai'
+export const getEmbeddingModels = (settings: { embedding_provider?: string; embedding_models?: string[]; configuredEmbeddingModel?: string }) =>
+	settings.configuredEmbeddingModel
+		? [settings.configuredEmbeddingModel]
+		: settings.embedding_provider === 'openai'
 		? [...openAIEmbeddingModels]
 		: (settings.embedding_models || defaultSettings.embedding_models).filter(model => !openAIEmbeddingModels.includes(model))
 
-export const applyModelProvider = (settings: typeof defaultSettings, provider: string): typeof defaultSettings => {
-	const openai = provider === 'openai'
-	const llms = openai ? [...openAILlms] : (Array.isArray(settings.llms) ? settings.llms : [settings.llms]).filter(model => !isOpenAIModel(model))
-	const fallbackLlm = openai ? openAILlms[0] : defaultLlm
+export const applyModelProvider = (
+	settings: typeof defaultSettings, llmProvider: string,
+	configuredEmbeddingModel = settings.configuredEmbeddingModel, embeddingProvider = settings.embedding_provider,
+): typeof defaultSettings => {
+	const openai = usesOpenAIResponses({ llm_provider: llmProvider })
+	const compatible = llmProvider === 'openai' || llmProvider === 'vllm'
+	const llms = openai ? [...openAILlms] : (Array.isArray(settings.llms) ? settings.llms : [settings.llms])
+		.filter(model => compatible || !isOpenAIModel(model))
+	const fallbackLlm = llms[0] || ''
 	const availableEmbeddings = getEmbeddingModels({
-		model_provider: provider,
+		embedding_provider: embeddingProvider,
 		embedding_models: settings.embedding_models,
+		configuredEmbeddingModel,
 	})
 	const embeddingModels = availableEmbeddings.length ? availableEmbeddings : [...defaultSettings.embedding_models]
-	const fallbackEmbedding = openai ? openAIEmbeddingModels[0] : defaultSettings.defaultEmbeddingModel
+	const fallbackEmbedding = configuredEmbeddingModel || (embeddingProvider === 'openai' ? openAIEmbeddingModels[0] : defaultSettings.defaultEmbeddingModel)
 	return {
 		...settings,
-		model_provider: provider,
-		llms: llms.length ? llms : [fallbackLlm],
+		llm_provider: llmProvider,
+		embedding_provider: embeddingProvider,
+		llms,
 		defaultLlm: fallbackLlm,
-		selectedLlm: (openai ? llms.includes(settings.selectedLlm) : Boolean(settings.selectedLlm) && !isOpenAIModel(settings.selectedLlm)) ? settings.selectedLlm : fallbackLlm,
+		selectedLlm: llms.includes(settings.selectedLlm) ? settings.selectedLlm : fallbackLlm,
 		embedding_models: embeddingModels,
+		configuredEmbeddingModel,
 		defaultEmbeddingModel: fallbackEmbedding,
 		selectedEmbeddingModel: embeddingModels.includes(settings.selectedEmbeddingModel) ? settings.selectedEmbeddingModel : fallbackEmbedding,
-		LLM_server_API_specs: openai ? 'openai' : 'ollama',
+		LLM_server_API_specs: compatible ? llmProvider : openai ? 'openai' : 'ollama',
 	}
 }
 	

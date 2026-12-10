@@ -29,9 +29,9 @@ class APIValidationAndAccessTests(TestCase):
 			'distance_function': 'l2',
 		})
 
-		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.status_code, 400)
 		self.assertEqual(response.json()['error_message'], 'Invalid embedding model name')
-		add_dataset_from_upload.assert_called_once()
+		add_dataset_from_upload.assert_not_called()
 
 	def test_secure_media_requires_login_for_private_library_when_enabled(self):
 		FrontEndSettings.objects.create(django_login=True)

@@ -15,7 +15,7 @@ const Footer = (props: {
 	const [backendUp, setBackendUp] = useState<boolean | null>(null)
 	const [ollamaUp, setOllamaUp] = useState<boolean | null>(null)
 	const [openaiUp, setOpenaiUp] = useState<boolean | null>(null)
-	const [provider, setProvider] = useState<'ollama' | 'openai'>('ollama')
+	const [provider, setProvider] = useState<'ollama' | 'openai' | 'vllm' | 'openai-compatible'>('ollama')
 
 	useEffect(() => {
 		let isMounted = true
@@ -24,22 +24,9 @@ const Footer = (props: {
 			let isOllamaOnline = false
 			let isOpenAIOnline = false
 			let isBackendOnline = false
-			let configuredProvider: 'ollama' | 'openai' = 'ollama'
-
-			// 1. Check Ollama via Electron IPC if running in desktop app
-			if ((window as any).electronAPI?.getOllamaStatus) {
-				try {
-					const status = await (window as any).electronAPI.getOllamaStatus()
-					if (status?.isRunning) {
-						isOllamaOnline = true
-					}
-				} catch {
-					// Fall through to HTTP check
-				}
-			}
+			let configuredProvider: typeof provider = 'ollama'
 
 			const backendUrl = (window.mygptRuntimeConfig.backendApiUrl || 'http://localhost:8000/').replace(/\/$/, '')
-			const ollamaUrl = (window.mygptRuntimeConfig.ollamaApiUrl || 'http://localhost:11434/').replace(/\/$/, '')
 
 			// 2. Check Backend API health
 			try {
@@ -47,7 +34,9 @@ const Footer = (props: {
 				isBackendOnline = r.ok
 				if (r.ok) {
 					const data = await r.json()
-					configuredProvider = data?.settings?.model_provider === 'openai' ? 'openai' : 'ollama'
+					configuredProvider = data?.settings?.llm_provider === 'vllm' ? 'vllm'
+						: data?.settings?.llm_provider === 'openai' ? 'openai-compatible'
+						: data?.settings?.llm_provider === 'openai-responses' ? 'openai' : 'ollama'
 					if (isMounted) setProvider(configuredProvider)
 					if (configuredProvider === 'openai') {
 						try {
@@ -62,24 +51,16 @@ const Footer = (props: {
 				isBackendOnline = false
 			}
 
-			// 3. Check Ollama via Backend API or direct localhost:11434
+			// All local/compatible provider checks go through the configured backend.
 			if (configuredProvider !== 'openai' && !isOllamaOnline) {
 				try {
 					const r = await fetch(`${backendUrl}/api/get_ollama_models/`, { method: 'POST' })
 					if (r.ok) {
 						const data = await r.json()
 						isOllamaOnline = Array.isArray(data?.models) && data.models.length > 0
-					} else {
-						const directRes = await fetch(`${ollamaUrl}/api/tags`)
-						isOllamaOnline = directRes.ok
 					}
 				} catch {
-					try {
-						const directRes = await fetch(`${ollamaUrl}/api/tags`)
-						isOllamaOnline = directRes.ok
-					} catch {
-						isOllamaOnline = false
-					}
+					isOllamaOnline = false
 				}
 			}
 
@@ -151,8 +132,8 @@ const Footer = (props: {
 				<StatusPill up={backendUp} label='Backend' endpoint={backendEndpoint} />
 				<StatusPill
 					up={provider === 'openai' ? openaiUp : ollamaUp}
-					label={provider === 'openai' ? 'OpenAI' : 'Ollama'}
-					endpoint={provider === 'openai' ? openaiEndpoint : ollamaEndpoint}
+					label={provider === 'openai' ? 'OpenAI' : provider === 'vllm' ? 'vLLM' : provider === 'openai-compatible' ? 'Model server' : 'Ollama'}
+					endpoint={provider === 'openai' ? openaiEndpoint : provider === 'ollama' ? ollamaEndpoint : `${backendEndpoint}/api/get_ollama_models/`}
 				/>
 			</div>
 

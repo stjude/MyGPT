@@ -1,4 +1,4 @@
-import { openAILlms } from './DefaultState'
+import { openAILlms, usesOpenAIResponses } from './DefaultState'
 
 // Helper: resolve the Authorization header value from current auth state
 export const getAuthHeader = (user: any, djangoLogin: any): string => {
@@ -129,7 +129,7 @@ export const fetchAndRegisterOllamaModels = async (
 	const settingsResponse = await fetch(`${window.mygptRuntimeConfig.backendApiUrl}api/frontend_settings/?format=json`, { signal })
 	if (!settingsResponse.ok) throw new Error('Unable to determine model provider')
 	const { settings } = await settingsResponse.json()
-	if (settings.model_provider === 'openai') return { llms: [...openAILlms], llm: openAILlms[0] }
+	if (usesOpenAIResponses(settings)) return { llms: [...openAILlms], llm: openAILlms[0] }
 	let models: any[]
 	try {
 		const tagsResponse = await fetch(`${window.mygptRuntimeConfig.backendApiUrl}api/get_ollama_models/`, {

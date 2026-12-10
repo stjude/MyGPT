@@ -2,6 +2,7 @@
 from typing import cast, Union
 import os
 import math
+from urllib.parse import urlsplit
 import httpx
 import numpy as np
 from chromadb.api.types import Documents, EmbeddingFunction, Embeddings
@@ -16,14 +17,19 @@ OPENAI_EMBEDDING_MODELS = (
 
 @register_embedding_function
 class OpenAIEmbeddingFunction(EmbeddingFunction[Documents]):
-    def __init__(self, model_name: str = 'text-embedding-3-small') -> None:
-        api_key = os.environ.get('OPENAI_API_KEY', '').strip()
-        if not api_key:
-            raise ValueError('OPENAI_API_KEY must be configured in .env_backend to use OpenAI embeddings.')
+    def __init__(
+        self, model_name: str = 'text-embedding-3-small', *,
+        base_url: str = 'https://api.openai.com/v1/', api_key: str | None = None,
+    ) -> None:
+        if api_key is None:
+            api_key = os.environ.get('OPENAI_API_KEY', '').strip()
+            if not api_key:
+                raise ValueError('OPENAI_API_KEY must be configured in .env_backend to use OpenAI embeddings.')
         self._model_name = model_name
+        self._batch_size = 100
         self._session = httpx.Client(
-            base_url='https://api.openai.com/v1/',
-            headers={'Authorization': f'Bearer {api_key}'},
+            base_url=base_url.rstrip('/') + '/',
+            headers={'Authorization': f'Bearer {api_key}'} if api_key else {},
             timeout=60.0,
         )
 
@@ -39,11 +45,14 @@ class OpenAIEmbeddingFunction(EmbeddingFunction[Documents]):
         return OpenAIEmbeddingFunction(model_name=config['model_name'])
 
     def __call__(self, input: Documents) -> Embeddings:
+        return self._embed(input)
+
+    def _embed(self, input: Documents, prefix: str = '') -> Embeddings:
         if not input or any(not isinstance(text, str) or not text.strip() for text in input):
             raise ValueError('OpenAI embeddings require non-empty input text.')
         vectors: Embeddings = []
-        for offset in range(0, len(input), 100):
-            batch = input[offset:offset + 100]
+        for offset in range(0, len(input), self._batch_size):
+            batch = [prefix + text for text in input[offset:offset + self._batch_size]]
             response = self._session.post(
                 'embeddings',
                 json={'model': self._model_name, 'input': batch, 'encoding_format': 'float'},
@@ -68,6 +77,53 @@ class OpenAIEmbeddingFunction(EmbeddingFunction[Documents]):
                     raise ValueError('OpenAI returned an invalid embedding vector.')
                 vectors.append(np.array(embedding, dtype=np.float32))
         return vectors
+
+
+@register_embedding_function
+class OpenAICompatibleEmbeddingFunction(OpenAIEmbeddingFunction):
+    def __init__(
+        self, model_name: str, document_prefix: str | None = None, query_prefix: str | None = None,
+    ) -> None:
+        base_url = os.environ.get('EMBEDDING_BASE_URL', '').strip()
+        parsed = urlsplit(base_url)
+        if (parsed.scheme not in ('http', 'https') or not parsed.hostname
+                or parsed.username or parsed.password or parsed.query or parsed.fragment):
+            raise ValueError('Set EMBEDDING_BASE_URL to an HTTP(S) API base URL, including /v1.')
+        try:
+            batch_size = int(os.environ.get('EMBEDDING_BATCH_SIZE', '32'))
+        except ValueError:
+            raise ValueError('EMBEDDING_BATCH_SIZE must be a positive integer.') from None
+        if batch_size <= 0:
+            raise ValueError('EMBEDDING_BATCH_SIZE must be a positive integer.')
+        super().__init__(
+            model_name, base_url=base_url, api_key=os.environ.get('EMBEDDING_API_KEY', '').strip(),
+        )
+        self._batch_size = batch_size
+        self._document_prefix = (
+            os.environ.get('EMBEDDING_DOCUMENT_PREFIX', '') if document_prefix is None else document_prefix
+        )
+        self._query_prefix = os.environ.get('EMBEDDING_QUERY_PREFIX', '') if query_prefix is None else query_prefix
+
+    @staticmethod
+    def name() -> str:
+        return 'mygpt-openai-compatible'
+
+    def get_config(self) -> dict[str, str]:
+        return {
+            'model_name': self._model_name,
+            'document_prefix': self._document_prefix,
+            'query_prefix': self._query_prefix,
+        }
+
+    @staticmethod
+    def build_from_config(config: dict[str, str]) -> 'OpenAICompatibleEmbeddingFunction':
+        return OpenAICompatibleEmbeddingFunction(**config)
+
+    def __call__(self, input: Documents) -> Embeddings:
+        return self._embed(input, self._document_prefix)
+
+    def embed_query(self, input: Documents) -> Embeddings:
+        return self._embed(input, self._query_prefix)
 
 
 class HuggingFaceEmbeddingFunction(EmbeddingFunction[Documents]):

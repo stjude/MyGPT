@@ -12,7 +12,8 @@ import {
 import MCPClient from './MCPClient'
 import FlowSettings from './FlowSettings'
 import DeveloperAPISettings from './DeveloperAPISettings'
-import { openAILlms, getEmbeddingModels } from '../utils/DefaultState'
+import { openAILlms, getEmbeddingModels, usesOpenAIResponses } from '../utils/DefaultState'
+import { rememberModelCatalog } from '../utils/ModelCatalog'
 
 const Settings = (props: {
 	closeSettings: any,
@@ -167,17 +168,19 @@ const Settings = (props: {
 	useEffect(() => {
 
 		const postData = async () => {
-			if (currentSettings.model_provider === 'openai') {
+			if (usesOpenAIResponses(currentSettings)) {
 				setLlms([...openAILlms])
 				setLlm(openAILlms[0])
 				return
 			}
-			const response = await fetch(`${window.mygptRuntimeConfig.ollamaApiUrl}api/tags`, { method: 'GET' })
+			const response = await fetch(`${window.mygptRuntimeConfig.backendApiUrl}api/get_ollama_models/`, { method: 'POST' })
+			if (!response.ok) throw new Error('Unable to list models from the configured backend')
 			const data = await response.json()
+			rememberModelCatalog(data)
 
 			// set models
 			const llms = [...new Set<string>(data.models
-				.filter((model: any) => model.details.quantization_level !== 'F16')
+				.filter((model: any) => (model.details?.quantization_level ?? model.quantization_level) !== 'F16')
 				.map((model: any) => model.name)
 			)]
 			const llm = llms[0]
@@ -188,45 +191,15 @@ const Settings = (props: {
 				llms,
 				selectedLlm: llms.includes(currentSettings.selectedLlm) ? currentSettings.selectedLlm : (llm || ''),
 			})
-
-			// add new model to backend API
-			let llms_object: any = []
-			data.models.forEach((model: any) => {
-				// let llm_name = model.name.split(':')[0]
-				let llm_name = model.name
-				let llm_size = model.size * 1e-9
-				let llm_size_gb = llm_size.toFixed(2)
-				llms_object.push({ name: llm_name, size: llm_size_gb })
-			})
-
-			// const requestOptions = {
-			// 	method: 'POST',
-			// 	headers: {
-			// 		'Content-Type': 'application/json',
-			// 		'Authorization': `${props.user && props.djangoLogin ?
-			// 			'Bearer ' + localStorage.getItem('access') :
-			// 			import.meta.env.PROD ?
-			// 				import.meta.env.VITE_AUTH_TOKEN_PROD
-			// 				: import.meta.env.VITE_AUTH_TOKEN_DEV}`
-			// 	},
-			// 	setConnection: 'keep-alive',
-			// 	keepalive: true,
-			// 	setTimeout: 10000,
-			// 	body: JSON.stringify({ 'llms': llms_object })
-			// }
-			// const response2 = await fetch(`${window.mygptRuntimeConfig.backendApiUrl}api/add_ollama_models/`, requestOptions)
-			// const data2 = await response2.json()
-
 		}
 		postData().catch(error => {
-			console.warn('Unable to refresh Ollama models:', error)
-			const llms = [...new Set([...(currentSettings.llms || []), currentSettings.selectedLlm, ...openAILlms].filter(Boolean))]
-			setLlms(llms)
-			setLlm(currentSettings.selectedLlm)
-			props.settingsCallback({ ...currentSettings, llms })
+			console.warn('Unable to refresh models from the configured backend:', error)
+			setLlms([])
+			setLlm('')
+			props.settingsCallback({ ...currentSettings, llms: [], selectedLlm: '' })
 		})
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [props.user, props.djangoLogin, props.currentSettings.runtimeRevision, props.currentSettings.model_provider])
+	}, [props.user, props.djangoLogin, props.currentSettings.runtimeRevision, props.currentSettings.llm_provider])
 
 	const settingProps = {
 		defaultSettings: props.defaultSettings,

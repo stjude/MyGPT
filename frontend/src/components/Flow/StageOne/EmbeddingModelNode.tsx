@@ -36,7 +36,7 @@ const EmbeddingModelNode = ({ data }: any) => {
 
     useEffect(() => {
         if (!modelOptions.includes(selectedEmbeddingModel)) setSelectedEmbeddingModel(modelOptions[0])
-    }, [data.currentSettings.model_provider, selectedEmbeddingModel])
+    }, [data.currentSettings.embedding_provider, data.currentSettings.configuredEmbeddingModel, selectedEmbeddingModel])
 
     useEffect(() => {
         // localStorage.setItem(

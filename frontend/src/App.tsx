@@ -57,7 +57,7 @@ function App() {
       return applyModelProvider({
         ...resolvedSettings,
         restriction_without_login: frontendSettings.restriction_without_login,
-      }, frontendSettings.model_provider || 'ollama')
+      }, frontendSettings.llm_provider || 'ollama', frontendSettings.embedding_model || '', frontendSettings.embedding_provider || 'local')
     })
   }
 
@@ -98,10 +98,16 @@ function App() {
 			}
 		}
 		fetch(`${window.mygptRuntimeConfig.backendApiUrl}api/frontend_settings/?format=json`, requestOptions)
-			.then(response => response.json())
+			.then(async response => {
+				const data = await response.json()
+				if (!response.ok || !data?.settings) {
+					throw new Error(data?.error_message || 'Unable to load frontend settings')
+				}
+				return data
+			})
 			.then(data => {
 				setFrontendSettings(data.settings)
-        setCurrentSettings(settings => applyModelProvider(settings, data.settings.model_provider || 'ollama'))
+        setCurrentSettings(settings => applyModelProvider(settings, data.settings.llm_provider || 'ollama', data.settings.embedding_model || '', data.settings.embedding_provider || 'local'))
         if (data.settings.django_login)
           setShowDisclaimer(true)
 			})

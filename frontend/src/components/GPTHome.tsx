@@ -1,3 +1,4 @@
+import {directChatDataset, translationModel} from '../utils/ModelCatalog'
 import React, { useState, useEffect, useRef, useMemo } from 'react'
 import pdfjsWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { Document, Page, pdfjs } from 'react-pdf'
@@ -11,10 +12,10 @@ import { AnswerBubble, QuestionBubble, type AnswerReference, type AnswerReferenc
 import { OllamaDirectChatStream, OllamaChatStreamWithToolSupport } from '../utils/OllamaChat'
 import { OllamaDirectGenerateStream, OllamaDirectGenerateNoStream } from '../utils/OllamaGenerate'
 import { SJRayDirectGenerateStream } from '../utils/SJRayGenerate'
-import { fetchAndRegisterOllamaModels, fetchDatasetDetails, fetchDocuments, fetchSections, addDemoLibraryRequest, fetchContext, saveAnswer, fetchProtectedMediaBlobUrl } from '../utils/GPTHomeAPI'
+import { fetchAndRegisterOllamaModels, fetchAndRegisterOllamaEmbeddingModels, fetchDatasetDetails, fetchDocuments, fetchSections, addDemoLibraryRequest, fetchContext, saveAnswer, fetchProtectedMediaBlobUrl } from '../utils/GPTHomeAPI'
 import FocusOnDocumentSelect from './DocumentFocusSelect'
 import Feedback from './Feedback'
-import { isOpenAIModel } from '../utils/DefaultState'
+import defaultSettings, { isOpenAIModel } from '../utils/DefaultState'
 
 pdfjs.GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl
 
@@ -24,7 +25,8 @@ function GPTHome(props:{
 	frontendSettings: any,
 	user: any
 }){
-	const [llms, setLlms] = useState<any[]>([])
+	const llms = props.currentSettings.llms
+	const hasGenerationModel = Boolean(props.currentSettings.selectedLlm) && llms.length > 0
 	const [selectedDataset, setSelectedDataset] = useState(props.currentSettings.selectedDataset)
 	const [DatasetLanguage, setDatasetLanguage] = useState(props.currentSettings.DatasetLanguage)
 	const [translatedQuery, setTranslatedQuery] = useState('')
@@ -48,7 +50,6 @@ function GPTHome(props:{
 		console.error('Model generation failed', error)
 		setGenerationError(error instanceof Error ? error.message : 'Model generation failed')
 	}
-	useEffect(() => { setGenerationError('') }, [query, props.currentSettings.selectedLlm])
 	const [minimizedThinking, setMinimizedThinking] = useState(false)
 	const [nullAnswer, setNullAnswer] = useState<any>('')
 	const [nullThought, setNullThought] = useState<any>('')
@@ -117,6 +118,11 @@ function GPTHome(props:{
 	const [mediaLoadError, setMediaLoadError] = useState('')
 	const ConfidenceScoreColor = scaleSequential().domain([0, 100]).interpolator(interpolateRdYlGn)
 	const [answerWithoutContext, setAnswerWithoutContext] = useState(props.currentSettings.answerWithoutContext)
+	const [directChatAttempt, setDirectChatAttempt] = useState(0)
+	const directChatPending = answerWithoutContext && (query.length > answers.length || Boolean(answer) || Boolean(answerReceived))
+	useEffect(() => {
+		if (!answerWithoutContext) setGenerationError('')
+	}, [query, props.currentSettings.selectedLlm, answerWithoutContext])
 	const [addDemoLibrary, setAddDemoLibrary] = useState(false)
 	const [imageAttachment, setImageAttachment] = useState<any[]>([])
 	const [imageBase64, setImageBase64] = useState<any[]>([])
@@ -232,25 +238,45 @@ function GPTHome(props:{
 
 	// get llms from backend
 	useEffect(()=>{
-		if (!props.frontendSettings.model_provider) return
+		if (!props.frontendSettings.llm_provider) return
 		let isMounted = true
 		const controller = new AbortController()
-		fetchAndRegisterOllamaModels({ ...props.frontendSettings, model_provider: props.currentSettings.model_provider }, controller.signal)
+		fetchAndRegisterOllamaModels(props.frontendSettings, controller.signal)
 			.then(llms => {
 				if (!isMounted) return
-				setLlms(llms)
-				if (!llms.includes(props.currentSettings.selectedLlm)) {
-					props.settingsCallback({
-						...props.currentSettings,
+				if (!llms.includes(props.currentSettings.selectedLlm)
+					|| llms.length !== props.currentSettings.llms.length
+					|| llms.some((model, index) => model !== props.currentSettings.llms[index])) {
+					props.settingsCallback((settings: typeof defaultSettings) => ({
+						...settings,
 						llms,
-						selectedLlm: llms[0] || '',
-					})
+						selectedLlm: llms.includes(settings.selectedLlm) ? settings.selectedLlm : (llms[0] || ''),
+					}))
 				}
 			})
 			.catch((error) => { if (error?.name !== 'AbortError') console.error(error) })
 		return () => { isMounted = false; controller.abort() }
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	},[props.frontendSettings, props.frontendSettings.django_login, props.currentSettings.runtimeRevision, props.currentSettings.model_provider])
+	},[props.frontendSettings, props.frontendSettings.django_login, props.currentSettings.runtimeRevision, props.currentSettings.llm_provider])
+
+	useEffect(() => {
+		if (props.frontendSettings.embedding_provider !== 'local') return
+		let isMounted = true
+		const controller = new AbortController()
+		fetchAndRegisterOllamaEmbeddingModels(props.frontendSettings, controller.signal)
+			.then(models => {
+				if (!isMounted || !models.length) return
+				props.settingsCallback((settings: typeof defaultSettings) => ({
+					...settings,
+					embedding_models: [...new Set([...settings.embedding_models, ...models])],
+				}))
+			})
+			.catch(error => {
+				if (error?.name !== 'AbortError') console.warn('Unable to discover Ollama embedding models:', error)
+			})
+		return () => { isMounted = false; controller.abort() }
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [props.frontendSettings, props.currentSettings.runtimeRevision, props.user])
 
 	// keep dataset language synced with the selected dataset
 	useEffect(() => {
@@ -425,7 +451,7 @@ function GPTHome(props:{
 	
 	// get context from the backend vector database
 	useEffect(()=>{
-		if (answerWithoutContext) return
+		if (answerWithoutContext || !hasGenerationModel) return
 		// setAnswers([])
 		// setSourceReceived(false)
 		const contextRequestBody = { 
@@ -542,7 +568,7 @@ function GPTHome(props:{
 
 	// get answer from the ollama
 	useEffect(()=>{
-		if (answerWithoutContext) return
+		if (answerWithoutContext || !hasGenerationModel) return
 		const question =  query[query.length-1] && query[query.length-1].question ? query[query.length-1].question.replaceAll('"',"'") : ''
 		const systemPrompt = props.currentSettings.system_prompt + context
 		
@@ -554,16 +580,16 @@ function GPTHome(props:{
 		if(context.length > 1 && question.length > 1){
 			const postData = async () => {
 				let answerReceived:any = null
-				if (openAISelected || props.currentSettings.LLM_server_API_specs === 'ollama' || props.currentSettings.LLM_server_API_specs === 'openai'){
+				if (['ollama', 'openai', 'vllm'].includes(props.currentSettings.LLM_server_API_specs)){
 					answerReceived = await OllamaDirectGenerateStream(
-						props.currentSettings.selectedLlm, 
+						props.currentSettings.selectedLlm,
 						question, systemPrompt, addToolsPromt, mcpResponse,
 						props.currentSettings.temperature, props.currentSettings.top_k, props.currentSettings.top_p, 
 						setAnswer, isThinkStepSupported ? setThought : null
 					)
 				} else if (props.currentSettings.LLM_server_API_specs === 'sjray'){
 					answerReceived = await SJRayDirectGenerateStream(
-						props.currentSettings.selectedLlm, 
+						props.currentSettings.selectedLlm,
 						question, systemPrompt, addToolsPromt, mcpResponse,
 						props.currentSettings.temperature, props.currentSettings.top_k, props.currentSettings.top_p, 
 						setAnswer
@@ -578,7 +604,7 @@ function GPTHome(props:{
 
 	// get null answer from ollama without context 
 	useEffect(()=>{
-		if (answerWithoutContext) return
+		if (answerWithoutContext || !hasGenerationModel) return
 		const question =  query[query.length-1] && query[query.length-1].question ? query[query.length-1].question.replaceAll('"',"'") : ''
 		const systemPrompt = props.currentSettings.direct_chat_system_prompt
 		
@@ -586,16 +612,16 @@ function GPTHome(props:{
 
 			const postData = async () => {
 				let nullAnswerReceived:any = null
-				if (openAISelected || props.currentSettings.LLM_server_API_specs === 'ollama' || props.currentSettings.LLM_server_API_specs === 'openai'){
+				if (['ollama', 'openai', 'vllm'].includes(props.currentSettings.LLM_server_API_specs)){
 					nullAnswerReceived = await OllamaDirectGenerateStream(
-						props.currentSettings.selectedLlm, 
+						props.currentSettings.selectedLlm,
 						question, systemPrompt, false, '',
 						props.currentSettings.temperature, props.currentSettings.top_k, props.currentSettings.top_p, 
 						setNullAnswer, isThinkStepSupported ? setNullThought : null
 					)
 				} else if (props.currentSettings.LLM_server_API_specs === 'sjray'){
 					nullAnswerReceived = await SJRayDirectGenerateStream(
-						props.currentSettings.selectedLlm, 
+						props.currentSettings.selectedLlm,
 						question, systemPrompt, false, '',
 						props.currentSettings.temperature, props.currentSettings.top_k, props.currentSettings.top_p, 
 						setNullAnswer
@@ -610,20 +636,20 @@ function GPTHome(props:{
 
 	// get translated query if dataset language is different than english
 	useEffect(()=>{
-		if (answerWithoutContext) return
+		if (answerWithoutContext || !hasGenerationModel) return
 		if (DatasetLanguage === 'english' || DatasetLanguage === '') {
 			setTranslatedQuery('')
 			return
 		}
 		const postData = async () => {
-			if (openAISelected || props.currentSettings.LLM_server_API_specs === 'ollama'){
+			if (['ollama', 'openai', 'vllm'].includes(props.currentSettings.LLM_server_API_specs)){
 				let language_from_full = 'English'
 				let language_from = 'en'
 				let language_to_full = DatasetLanguage !== '-' ? supportedDatasetLanguages[DatasetLanguage].language_to_full : ''
 				let language_to = DatasetLanguage !== '-' ? supportedDatasetLanguages[DatasetLanguage].language_to : ''
 				let systemPrompt = `You are a professional ${language_from_full} (${language_from}) to ${language_to_full} (${language_to}) translator. Your goal is to accurately convey the meaning and nuances of the original ${language_from_full} text while adhering to ${language_to_full} grammar, vocabulary, and cultural sensitivities. Produce only the ${language_to_full} translation, without any additional explanations or commentary. Please translate the following ${language_from_full} text into ${language_to_full}: `
 				const translatedQueryReceived = await OllamaDirectGenerateNoStream(
-					openAISelected ? props.currentSettings.selectedLlm : 'translategemma:latest',
+					translationModel(props.currentSettings.selectedLlm),
 					query[query.length-1] && query[query.length-1].question ? query[query.length-1].question.replaceAll('"',"'") : '',
 					systemPrompt,
 					false,
@@ -640,21 +666,21 @@ function GPTHome(props:{
 
 	// get translated answer if dataset language is different than english
 	useEffect(()=>{
-		if (answerWithoutContext) return
+		if (answerWithoutContext || !hasGenerationModel) return
 		if (!answerReceived || answer.length === 0) return
 		if (DatasetLanguage === 'english' || DatasetLanguage === '') {
 			setTranslatedAnswer('')
 			return
 		}
 		const postData = async () => {
-			if (openAISelected || props.currentSettings.LLM_server_API_specs === 'ollama'){
+			if (['ollama', 'openai', 'vllm'].includes(props.currentSettings.LLM_server_API_specs)){
 				let language_from_full = 'English'
 				let language_from = 'en'
 				let language_to_full = supportedDatasetLanguages[DatasetLanguage].language_to_full
 				let language_to = supportedDatasetLanguages[DatasetLanguage].language_to
 				let systemPrompt = `You are a professional ${language_from_full} (${language_from}) to ${language_to_full} (${language_to}) translator. Your goal is to accurately convey the meaning and nuances of the original ${language_from_full} text while adhering to ${language_to_full} grammar, vocabulary, and cultural sensitivities. Produce only the ${language_to_full} translation, without any additional explanations or commentary. Please translate the following ${language_from_full} text into ${language_to_full}: `
 				const translatedAnswerReceived = await OllamaDirectGenerateNoStream(
-					openAISelected ? props.currentSettings.selectedLlm : 'translategemma:latest',
+					translationModel(props.currentSettings.selectedLlm),
 					answer,
 					systemPrompt,
 					false,
@@ -734,7 +760,7 @@ function GPTHome(props:{
 
 	// get answer from ollama without context while chatting to LLM without documents
 	useEffect(()=>{
-		if (!answerWithoutContext) return
+		if (!answerWithoutContext || !hasGenerationModel || generationError) return
 		const messages:any = []
 		if (query.length && query.length !== answers.length){
 			for (let i=0; i<query.length; i++){
@@ -776,6 +802,7 @@ function GPTHome(props:{
 			// fetch using async await
 			const postData = async () => {
 				const data = await OllamaDirectChatStream(body, setAnswer, isThinkStepSupported ? setThought : null)
+				if (!data.answerReceived) throw new Error('Model returned no answer')
 				let answerReceived = data.answerReceived
 				setAnswerReceived(answerReceived)
 			}
@@ -789,12 +816,13 @@ function GPTHome(props:{
 				let stream = true
 				let returnToolResponse = false
 				const data = await OllamaChatStreamWithToolSupport(body, setAnswer, props.currentSettings.MCPTools, props.currentSettings.MCPClient, stream, returnToolResponse, isThinkStepSupported ? setThought : null)
+				if (!data.answerReceived) throw new Error('Model returned no answer')
 				setAnswerReceived(data.answerReceived)
 			}
 			postDataWithTools().catch(reportGenerationError)
 		}
 	// eslint-disable-next-line react-hooks/exhaustive-deps
-	},[query, props.currentSettings.selectedLlm, answerWithoutContext])
+	},[query, props.currentSettings.selectedLlm, answerWithoutContext, directChatAttempt])
 
 	// save answer to backend database without context
 	useEffect(()=>{
@@ -941,6 +969,14 @@ function GPTHome(props:{
 
 
 
+	const retryDirectChat = () => {
+		setAnswer('')
+		setThought('')
+		setAnswerReceived(false)
+		setGenerationError('')
+		setDirectChatAttempt(attempt => attempt + 1)
+	}
+
 	const resetStates = () => {
 		setQuery([])
 		setAnswers([])
@@ -967,8 +1003,18 @@ function GPTHome(props:{
 		setFileAttachmentType('paper_attachment')
 		setContext('')
 		setAnswer('')
+		setAnswerReceived(false)
 		setThought('')
 		setNullAnswer('')
+		setNullAnswerReceived(false)
+		setNullThought('')
+		setTranslatedQuery('')
+		setTranslatedQueryReceived(false)
+		setTranslatedAnswer('')
+		setTranslatedAnswerReceived(false)
+		setGenerationError('')
+		setSearchTerm('')
+		setDirectChatAttempt(0)
 	}
 
 	const selectedChatMode = answerWithoutContext ? 'direct_chat' : 'with_documents'
@@ -983,7 +1029,7 @@ function GPTHome(props:{
 			setAnswerWithoutContext(false)
 			resetStates()
 			setSelectedDataset(props.currentSettings.selectedDataset)
-			props.settingsCallback({ ...props.currentSettings, selectedDataset: props.currentSettings.selectedLlm + '_direct_chat', answerWithoutContext: true, fetchPapers: false })
+			props.settingsCallback({ ...props.currentSettings, selectedDataset: directChatDataset(props.currentSettings.selectedLlm), answerWithoutContext: true, fetchPapers: false })
 			return
 		}
 		// else if (mode === 'workflow_for_documents') {
@@ -1054,7 +1100,14 @@ function GPTHome(props:{
 
 	return (
 		<div className='p-4 pt-28 pb-3 bg-gray-200 dark:bg-neutral-800 max-w-[2000px] w-full mx-auto flex-1 min-h-0 flex flex-col overflow-hidden'>
-			{generationError && <div role='alert' className='p-3 mb-2 rounded bg-red-100 text-red-800'>{generationError}</div>}
+			{generationError && <div role='alert' className='p-3 mb-2 rounded bg-red-100 text-red-800'>
+				{generationError}
+				{answerWithoutContext && query.length > answers.length && <button
+					className='ml-3 px-2 py-1 rounded bg-white disabled:opacity-50'
+					disabled={!hasGenerationModel}
+					onClick={retryDirectChat}
+				>Retry answer</button>}
+			</div>}
 			<div className='flex-1 min-h-0 flex w-full items-stretch overflow-hidden'>
 			{/* Panel for Chat */}
 			{!answerWithoutContext && panelCollapsed.left ? (
@@ -1099,10 +1152,10 @@ function GPTHome(props:{
 				<div className='text-sm text-nav my-2 dark:text-nav-dark'>
 					{ answerWithoutContext ? 'Ask any question to the selected LLM. The LLM will answer based on its pre-existing knowledge.' : 
 						'Ask a question about a paper or a topic from your publication library. We will try to answer it using the GPT models.'}</div>
-				{ answers.length && answers[answers.length-1].response ?
+				{ generationError || (answers.length && answers[answers.length-1].response) ?
 					<div className='p-1 mx-4 flex justify-center'>
-						<button className={'px-2 py-1 mx-4 my-auto bg-white dark:bg-panel3-dark dark:text-nav-dark text-sm hover:bg-bsk_dark_blue text-bsk_dark_blue font-semibold hover:text-white hover:border-transparent rounded-full shadow-md hover:shadow-lg outline-none focus:outline-none' + (answers.length && answers[answers.length-1].response ? '':' opacity-50 cursor-not-allowed')} 
-							disabled={answers.length && answers[answers.length-1].response ? false : true}
+						<button className='px-2 py-1 mx-4 my-auto bg-white dark:bg-panel3-dark dark:text-nav-dark text-sm hover:bg-bsk_dark_blue text-bsk_dark_blue font-semibold hover:text-white hover:border-transparent rounded-full shadow-md hover:shadow-lg outline-none focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed'
+							disabled={answerWithoutContext && query.length > answers.length && !generationError}
 							onClick={resetStates}>
 								<p className='inline-block mx-2'>
 									Start a new Chat
@@ -1118,13 +1171,14 @@ function GPTHome(props:{
 						// defaultValue={props.currentSettings.defaultLlm}
 						onChange={(e) => {
 							if (answerWithoutContext){
-								let temp_dataset = e.target.value + '_direct_chat'
+								let temp_dataset = directChatDataset(e.target.value)
 								// setSelectedDataset(temp_dataset)
 								props.settingsCallback({...props.currentSettings, selectedLlm: e.target.value, selectedDataset: temp_dataset})
 							} else
 							props.settingsCallback({...props.currentSettings, selectedLlm: e.target.value})
 					}}
 					>
+						{!hasGenerationModel && <option value=''>No models available</option>}
 						{llms.map((model:any) => {
 							return (
 								<option key={model} value={model}>{model}</option>
@@ -1159,7 +1213,7 @@ function GPTHome(props:{
 							}}
 							onKeyUp={
 								(e:any)=>{
-									if (e.keyCode === 13){
+									if (e.keyCode === 13 && hasGenerationModel && !directChatPending){
 										setThought('')
 										setNullThought('')
 										setQuery((prevQuery:any)=>[...prevQuery, 
@@ -1172,8 +1226,9 @@ function GPTHome(props:{
 						</textarea>
 					}
 					<button 
+						aria-label='Send question'
 						className='p-4 mx-2 my-auto bg-white hover:bg-bsk_dark_blue dark:bg-stjude dark:text-white text-bsk_dark_blue font-semibold hover:text-white py-2 px-3 hover:border-transparent rounded-full shadow-md hover:shadow-lg outline-none focus:outline-none h-12'
-						disabled={props.frontendSettings && props.frontendSettings.disable_chat_without_login && !props.currentSettings.loggedin}
+						disabled={!hasGenerationModel || directChatPending || (props.frontendSettings && props.frontendSettings.disable_chat_without_login && !props.currentSettings.loggedin)}
 						onClick={() => {
 							setThought('')
 							setNullThought('')
@@ -1187,6 +1242,7 @@ function GPTHome(props:{
 						<p className='inline-block ml-2'><PaperAirplaneIcon className='w-6 h-6 inline-block'/></p>
 					</button>
 				</div>
+				{!hasGenerationModel && <div role='alert' className='text-sm text-nav dark:text-nav-dark px-4'>No generation model is available. Refresh the model list in Settings before asking a question.</div>}
 				{ props.currentSettings && props.currentSettings.answerWithoutContext && (props.currentSettings.selectedLlm === 'llama3.2-vision:latest' || props.currentSettings.selectedLlm.toLowerCase() === 'gemma3:27b') ?
 					<div className='flex flex-row w-40 mx-4'>
 					{/* attachment button for images */}
@@ -1277,7 +1333,7 @@ function GPTHome(props:{
 									if (e.target.checked){
 										resetStates()
 										setSelectedDataset(props.currentSettings.selectedDataset)
-										props.settingsCallback({...props.currentSettings, selectedDataset: props.currentSettings.selectedLlm + '_direct_chat', answerWithoutContext: true, fetchPapers: false})
+										props.settingsCallback({...props.currentSettings, selectedDataset: directChatDataset(props.currentSettings.selectedLlm), answerWithoutContext: true, fetchPapers: false})
 									} else {
 										resetStates()
 										props.settingsCallback({...props.currentSettings, selectedDataset: selectedDataset, answerWithoutContext: false, fetchPapers: true})
