@@ -98,7 +98,13 @@ function App() {
 			}
 		}
 		fetch(`${window.mygptRuntimeConfig.backendApiUrl}api/frontend_settings/?format=json`, requestOptions)
-			.then(response => response.json())
+			.then(async response => {
+				const data = await response.json()
+				if (!response.ok || !data?.settings) {
+					throw new Error(data?.error_message || 'Unable to load frontend settings')
+				}
+				return data
+			})
 			.then(data => {
 				setFrontendSettings(data.settings)
         setCurrentSettings(settings => applyModelProvider(settings, data.settings.model_provider || 'ollama', data.settings.embedding_model || ''))
