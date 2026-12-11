@@ -124,6 +124,8 @@ easiest way to get started.**
   privacy as fully self-hosted inference; use only data approved for that
   external service and review its data-handling policies.
 
+For setup instructions for all three options, see the [model provider guide](docs/model-providers.md).
+
 ### Desktop Application
 
 **Use the web app for now if you need to avoid desktop installation and trust restrictions.** macOS signing and notarization are still in progress, and company-managed laptops may not permit the current desktop app to launch. A future signed release will still be subject to your organization's IT policies.
@@ -233,3 +235,5 @@ Developers who are interested in using MyGPT API can check the [developer's guid
 ## Issues
 
 If you come across any bug or error, please report it in the [issues](https://github.com/stjude/MyGPT/issues) section.
+
+For community expectations and private conduct reporting, see the [Code of Conduct](./CODE_OF_CONDUCT.md).
