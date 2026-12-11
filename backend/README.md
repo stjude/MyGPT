@@ -172,6 +172,10 @@ The existing endpoint names remain compatible: `api/ollama_generate/` and `api/o
 
 Ollama-specific `top_k`, `top_p`, `temperature`, and `think` settings are not forwarded to OpenAI, because model support differs. Internal reasoning text is not exposed as UI thinking output. API errors, refusals, and incomplete streams are reported explicitly and are not saved as successful answers or retried with another provider.
 
+For all providers, chat and generation failures return generic client-facing errors.
+Detailed exceptions and tracebacks remain in backend logs; use
+`docker compose logs backend` to investigate configuration or provider failures.
+
 **Privacy and cost:** OpenAI LLM use sends prompts, selected document context, chat history, and any tool results to OpenAI. Comparison-answer generation and translation can make additional paid requests. Only use approved data. Requests set `store: false`; this is not a guarantee of zero provider retention, so review your organization's OpenAI data policies. To use the local UI mode instead, clear `OPENAI_API_KEY` and recreate the backend.
 
 ## Run Locally

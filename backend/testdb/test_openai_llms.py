@@ -7,6 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
+from testdb.llm_providers import ProviderError
 from testdb.models import Model, Question
 from testdb.views.openai_client import OpenAIResponsesClient, OpenAIResponseError, is_openai_model
 
@@ -145,19 +146,21 @@ class OpenAILLMTests(TestCase):
             'type': 'function_call_output', 'call_id': 'call_1', 'output': 'Found GPCR',
         })
 
-    def test_missing_key_returns_actionable_error_without_calling_provider(self):
+    def test_missing_key_returns_configuration_error_without_calling_provider(self):
         with patch.dict(os.environ, {'OPENAI_API_KEY': ''}):
             for endpoint in (self.generate, self.chat):
+                operation = 'generation' if endpoint == self.generate else 'chat'
                 for stream in (False, True):
                     with self.subTest(endpoint=endpoint.__name__, stream=stream), self.assertLogs('testdb.views.apis', level='ERROR'):
                         response = endpoint(stream=stream)
                         self.assertEqual(response.status_code, 400)
-                        self.assertIn('OPENAI_API_KEY', response.json()['error_message'])
+                        self.assertEqual(response.json()['error_message'], f'Model {operation} configuration failed')
         self.assertEqual(self.requests, [])
         self.ollama.assert_not_called()
 
     def test_http_errors_do_not_become_answers(self):
         for endpoint in (self.generate, self.chat):
+            message = 'Model generation failed' if endpoint == self.generate else 'Model chat failed'
             for stream in (False, True):
                 for status in (401, 404, 429, 500):
                     with self.subTest(endpoint=endpoint.__name__, stream=stream, status=status), self.assertLogs('testdb.views.apis', level='ERROR'):
@@ -170,16 +173,17 @@ class OpenAILLMTests(TestCase):
                             self.assertEqual(response.status_code, 502)
                             data = response.json()
                         self.assertTrue(data['error'])
-                        self.assertIn(f'HTTP {status}', data['error_message'])
+                        self.assertEqual(data['error_message'], message)
 
     def test_failed_or_truncated_stream_never_yields_success(self):
         for endpoint in (self.generate, self.chat):
-            for events, message in (
-                ([{'type': 'response.output_text.delta', 'delta': 'partial'}], 'OpenAI stream ended before completion.'),
-                ([{'type': 'response.failed'}], 'OpenAI generation failed or was incomplete.'),
-                ([{'type': 'response.incomplete'}], 'OpenAI generation failed or was incomplete.'),
-                ([{'type': 'error'}], 'OpenAI generation failed or was incomplete.'),
-                ([{'type': 'response.refusal.delta'}], 'OpenAI declined this request.'),
+            message = 'Model generation failed' if endpoint == self.generate else 'Model chat failed'
+            for events in (
+                [{'type': 'response.output_text.delta', 'delta': 'partial'}],
+                [{'type': 'response.failed'}],
+                [{'type': 'response.incomplete'}],
+                [{'type': 'error'}],
+                [{'type': 'response.refusal.delta'}],
             ):
                 with self.subTest(endpoint=endpoint.__name__, events=events), self.assertLogs('testdb.views.apis', level='ERROR'):
                     self.events = events
@@ -188,6 +192,43 @@ class OpenAILLMTests(TestCase):
                     self.assertTrue(data[-1]['error'])
                     self.assertEqual(data[-1]['error_message'], message)
                     self.assertFalse(any(event.get('type') == 'done' for event in data))
+
+    def test_provider_errors_are_logged_without_exposing_details_to_clients(self):
+        private_detail = 'Traceback (most recent call last):\n  File "/srv/private/provider.py"\nprivate-provider-token'
+        for endpoint in (self.generate, self.chat):
+            operation = 'generation' if endpoint == self.generate else 'chat'
+            for error_type in (OpenAIResponseError, ProviderError):
+                for stage in ('configuration', 'response', 'stream'):
+                    with self.subTest(endpoint=endpoint.__name__, error_type=error_type, stage=stage):
+                        message = f'Model {operation} failed'
+                        if stage == 'configuration':
+                            message = f'Model {operation} configuration failed'
+
+                        def failed_stream():
+                            yield {'response': 'partial', 'message': {'content': 'partial'}}
+                            raise error_type(private_detail)
+
+                        with patch('testdb.views.apis._llm_client') as client_factory:
+                            if stage == 'configuration':
+                                client_factory.side_effect = error_type(private_detail)
+                            else:
+                                method = getattr(client_factory.return_value, endpoint.__name__)
+                                if stage == 'stream':
+                                    method.return_value = failed_stream()
+                                else:
+                                    method.side_effect = error_type(private_detail)
+                            with self.assertLogs('testdb.views.apis', level='ERROR') as logs:
+                                response = endpoint(stream=stage == 'stream')
+                                if stage == 'stream':
+                                    data = [json.loads(line) for line in response.streaming_content]
+                                    self.assertEqual(data, [
+                                        {'type': 'response', 'content': 'partial', 'done': False},
+                                        {'error': True, 'error_message': message, 'done': True},
+                                    ])
+                                else:
+                                    self.assertEqual(response.status_code, 400 if stage == 'configuration' else 502)
+                                    self.assertEqual(response.json(), {'error': True, 'error_message': message})
+                        self.assertIn(private_detail, '\n'.join(logs.output))
 
     def test_unexpected_exceptions_keep_generic_error_messages(self):
         for endpoint in (self.generate, self.chat):
