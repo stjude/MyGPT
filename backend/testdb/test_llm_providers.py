@@ -281,7 +281,7 @@ def test_configured_provider_takes_precedence_for_openai_named_model(endpoint, m
 @pytest.mark.django_db
 @pytest.mark.parametrize('path', ['ollama_generate', 'ollama_chat'])
 @pytest.mark.parametrize('stream', [False, True])
-def test_unknown_model_errors_are_actionable_and_sanitized(endpoint, path, stream):
+def test_unknown_model_errors_are_generic_and_sanitized(endpoint, path, stream):
     endpoint.status = 404
     response = APIClient().post('/api/' + path + '/', {
         'model': 'gpt-oss:20b', 'prompt': 'hello',
@@ -295,8 +295,7 @@ def test_unknown_model_errors_are_actionable_and_sanitized(endpoint, path, strea
         assert response.status_code == 502
         data = response.json()
     assert data['error'] is True
-    assert 'HTTP 404' in data['error_message']
-    assert 'requested model ID' in data['error_message']
+    assert data['error_message'] == ('Model generation failed' if path == 'ollama_generate' else 'Model chat failed')
     assert 'private' not in json.dumps(data)
 
 
