@@ -1,4 +1,5 @@
 *.log
+backend/logs/
 .DS_Store
 *.bin
 backend/static/*

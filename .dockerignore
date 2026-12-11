@@ -4,6 +4,9 @@
 .env_frontend
 __pycache__/
 *.pyc
+backend/logs/
+**/*.log
+**/*.log.[0-9]*
 
 backend/media
 backend/chroma_storage

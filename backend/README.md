@@ -197,6 +197,45 @@ docker compose logs -f backend
 
 Stop the services with `docker compose down`. This leaves the database volume intact.
 
+### Persistent backend logs
+
+The backend writes INFO-and-above Python/Django logs to both the console and
+`backend/logs/backend.log` (`/code/logs/backend.log` inside the container).
+Errors logged with `logger.exception(...)` include their full traceback in these
+logs, while API responses retain their public-safe messages. Django request/server
+logs are included; arbitrary `print()` output and other containers' logs are not.
+
+Files rotate at 10 MiB, retaining five backups named `backend.log.1` through
+`backend.log.5` in addition to the active file (normally about 60 MiB total).
+Older backups are removed automatically. The main Compose configuration mounts
+`./backend` at `/code`, so these files survive container recreation. Image-only
+deployments must mount a persistent volume at `/code/logs`.
+
+To follow the file from the main Compose deployment:
+
+```bash
+docker compose exec backend tail -f /code/logs/backend.log
+```
+
+Set `DJANGO_LOG_DIR` in the backend environment to use a different writable
+directory. A missing or empty value uses the default above. If you change it in
+`.env_backend`, recreate the backend to apply it:
+
+```bash
+docker compose up -d --no-deps --force-recreate backend
+```
+
+New log directories are created with owner-only permissions. Existing
+directories keep their permissions; restrict them appropriately. Startup fails
+explicitly if the directory or log file cannot be created or opened.
+Logs may contain sensitive details from exceptions, including paths, document
+content, or credentials; do not expose them through HTTP or share them unredacted.
+The default directory is excluded from Git and Docker build contexts; ensure
+custom directories are excluded too.
+
+File rotation assumes a single writer. For multiple backend workers or replicas,
+use separate log directories or a centralized console-log collector.
+
 ## API Overview
 
 With the backend running, browse the API root and generated documentation:

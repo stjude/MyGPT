@@ -194,3 +194,48 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 10073741824
 FILE_UPLOAD_MAX_MEMORY_SIZE = 10073741824
 DATA_UPLOAD_MAX_NUMBER_FILES = 10000
 DATA_UPLOAD_MAX_NUMBER_FIELDS = 10000
+
+LOG_DIR = os.environ.get('DJANGO_LOG_DIR') or os.path.join(BASE_DIR, 'logs')
+os.makedirs(LOG_DIR, mode=0o700, exist_ok=True)
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'standard': {
+            'format': '%(asctime)s [%(levelname)s] %(name)s: %(message)s',
+        },
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'level': 'INFO',
+            'formatter': 'standard',
+        },
+        'file': {
+            'class': 'logging.handlers.RotatingFileHandler',
+            'level': 'INFO',
+            'filename': os.path.join(LOG_DIR, 'backend.log'),
+            'maxBytes': 10 * 1024 * 1024,
+            'backupCount': 5,
+            'encoding': 'utf-8',
+            'formatter': 'standard',
+        },
+    },
+    'root': {
+        'handlers': ['console', 'file'],
+        'level': 'INFO',
+    },
+    'loggers': {
+        'django': {
+            'handlers': [],
+            'level': 'INFO',
+            'propagate': True,
+        },
+        'django.server': {
+            'handlers': [],
+            'level': 'INFO',
+            'propagate': True,
+        },
+    },
+}
