@@ -1,19 +1,133 @@
 # Model providers
 
-MyGPT supports Ollama (default), OpenAI Chat Completions-compatible endpoints,
-and vLLM for generation, direct chat, model discovery, and streaming. Embeddings
-can independently use Hugging Face Text Embeddings Inference (TEI) through the
-OpenAI Embeddings API.
+**Ollama is MyGPT's preferred LLM provider, the recommended default, and the
+easiest way to get started.** It can serve both generation and embedding models
+on your own computer or trusted server. See the
+[main installation guides](../README.md#installation) for the recommended setup.
 
-## Quick start: vLLM + Hugging Face TEI
+## Choosing between self-hosted and hosted inference
 
-This setup uses two model servers, with no Ollama dependency for generation or
-embeddings:
+| Option | Recommended use | Cost and privacy |
+| --- | --- | --- |
+| **[Option 1: Ollama (preferred/default)](#option-1-ollama-recommended)** | The simplest self-hosted setup, with generation and embedding model management in one service. | No hosted OpenAI API usage charges. Model inference runs on the computer/server where you deploy Ollama. |
+| **[Option 2: vLLM + Hugging Face TEI](#option-2-vllm--hugging-face-tei)** | An alternative self-hosted setup for users who want to manage separate LLM and embedding servers. | No OpenAI account or paid OpenAI API access is required. Inference runs on the servers you configure and manage. |
+| **[Option 3: OpenAI (optional hosted fallback)](#option-3-hosted-openai-paid)** | Primarily for users who do not have hardware suitable for local LLM inference. | Commercial, usage-billed APIs, not a free local-inference option. Inputs are sent to OpenAI rather than kept entirely within your infrastructure. |
+
+Ollama remains the recommended starting point; adding vLLM and TEI support does
+not change that recommendation. Self-hosting requires hardware and memory
+appropriate for the selected models, has compute/electricity or cloud costs,
+and remains subject to each model's license.
+
+**Privacy:** Hosted OpenAI generation sends prompts, retrieved document context,
+conversation history, and any supplied tool results to OpenAI; hosted embeddings
+send document/query text. It is not a privacy-preserving substitute for keeping
+inference entirely on your own infrastructure. Use only approved data and review
+your organization's requirements and the provider's data-handling policies.
+Self-hosting is not an automatic privacy guarantee either: secure the services
+and check any external endpoints or tools enabled in your deployment.
+
+**API compatibility is not hosting:** vLLM's Chat Completions API and TEI's
+OpenAI Embeddings API use OpenAI-compatible request/response formats. Running
+these services yourself does not send their inference requests to OpenAI or
+incur OpenAI API charges. Generation and embedding providers can be configured
+independently, so check both when choosing a privacy or cost profile.
+
+## Option 1: Ollama (recommended)
+
+[Ollama](https://github.com/ollama/ollama) is the easiest way to run MyGPT with
+both generation and embeddings on your own hardware. Choose models that fit
+your available memory; larger models require more resources.
+
+### 1. Install Ollama and download models
+
+For the complete MyGPT setup, including Ollama installation, follow the guide
+for your platform:
+
+- [macOS installation](../installation/macOS/README.md)
+- [Linux installation](../installation/linux/README.md)
+- [Windows installation](../installation/windows/README.md)
+- [Linux server/VM installation](../installation/vm/README.md)
+
+The [Ollama repository](https://github.com/ollama/ollama#readme) also provides
+official installation and usage instructions. Start the Ollama application or
+service. If it is not already running, run `ollama serve` in a separate
+terminal. For a host installation with the `ollama` CLI available, download an
+LLM and an embedding model, for example:
+
+```bash
+ollama pull llama3:latest
+ollama pull nomic-embed-text:latest
+ollama list
+```
+
+For Docker-based Ollama, use the platform guide's container commands instead
+of these host CLI commands. You can choose other models supported by your
+hardware. Downloading model weights requires internet access; these commands
+do not call the paid OpenAI API.
+
+### 2. Configure MyGPT for Ollama
+
+Follow the installation guide to create the repository-root `.env_backend` and
+`.env_frontend` files if they do not already exist. Preserve existing database
+and Django secrets; see [backend configuration](../backend/README.md#configure-backend-secrets).
+For host-installed Ollama with MyGPT running in Docker Desktop, set these entries
+in `.env_backend`:
+
+```dotenv
+LLM_PROVIDER=ollama
+OLLAMA_SERVER=http://host.docker.internal:11434
+OPENAI_API_KEY=
+EMBEDDING_BASE_URL=
+EMBEDDING_MODEL=
+EMBEDDING_API_KEY=
+```
+
+Leave `OPENAI_API_KEY` blank to avoid enabling hosted OpenAI mode. Clear a
+previous TEI/compatible embedding endpoint and model to return to local/Ollama
+embedding choices.
+
+`OLLAMA_SERVER` must be reachable from the backend, not just the browser. Use
+`http://127.0.0.1:11434` for a backend running directly on the same host, or
+`http://ollama:11434` when using the root Compose Ollama service on the same
+Docker network. For Linux host networking, listening interfaces, and remote
+servers, follow the platform guide and restrict model-server access to trusted
+clients. The frontend Ollama URL does not override the backend's provider URL.
+
+### 3. Start MyGPT and select the models
+
+For the host-installed Ollama example above, start the application services
+from the repository root:
+
+```bash
+docker compose up -d --build backend frontend
+```
+
+If only backend environment values changed on an existing deployment, apply
+them with `docker compose up -d --no-deps --force-recreate backend`.
+
+Open or reload `http://localhost:3000`, select the installed LLM (for example
+`llama3:latest`) in Settings, and create a new library using
+`nomic-embed-text:latest` for embeddings. You can also use direct chat without
+uploading documents. The backend discovers installed Ollama embedding models
+independently of generation. MyGPT's embedding download controls download from
+Ollama only.
+
+Existing libraries retain their original embedding model and vectors. Create
+a new library and re-upload its documents when changing embedding models.
+
+<a id="quick-start-vllm--hugging-face-tei"></a>
+
+## Option 2: vLLM + Hugging Face TEI
+
+This alternative self-hosted setup uses two model servers, with no Ollama or
+hosted OpenAI dependency for generation or embeddings:
 
 | Purpose | Server | Model | OpenAI-compatible endpoint |
 | --- | --- | --- | --- |
 | Generation | vLLM, port 8001 | `openai/gpt-oss-20b` | `/v1/chat/completions` |
 | Embeddings | TEI, port 8002 | `nomic-ai/nomic-embed-text-v1` | `/v1/embeddings` |
+
+Reference: [Hugging Face Text Embeddings Inference documentation](https://huggingface.co/docs/text-embeddings-inference/main/en/index).
 
 The commands below assume both model servers run on the same host as MyGPT's
 Docker Compose stack. Model downloads require internet access and sufficient
@@ -213,7 +327,7 @@ dimensions do not make different embeddings interchangeable.
 | TEI rejects a batch or long input | Match `EMBEDDING_BATCH_SIZE` and upload chunk sizes to the TEI/model limits. |
 | Settings do not change after editing the environment | Recreate the backend; restarting alone does not reload the environment file. |
 
-## Other OpenAI-compatible generation servers
+### Other OpenAI-compatible generation servers
 
 Configure the backend process or ignored `.env_backend` file and recreate the
 backend container after changing its environment:
@@ -226,9 +340,11 @@ LLM_MAX_OUTPUT_TOKENS=2048
 LLM_TIMEOUT_SECONDS=120
 ```
 
-Use `LLM_PROVIDER=openai` for other compatible servers. For OpenAI's hosted API,
-set `LLM_BASE_URL=https://api.openai.com/v1` and supply your API key. The URL must
-include the API prefix: MyGPT appends `/models` and `/chat/completions`. Model IDs
+Use `LLM_PROVIDER=openai` for other Chat Completions-compatible servers; despite
+the name, this does not automatically enable MyGPT's hosted OpenAI Responses
+mode. For that setup, follow [Option 3](#option-3-hosted-openai-paid) instead.
+The URL must include the API prefix: MyGPT appends `/models` and
+`/chat/completions`. Model IDs
 such as `Qwen/Qwen3-32B` are supported. An empty key permits unauthenticated local
 servers; use HTTPS for remote servers. Credentials stay on the backend.
 Use the exact model ID returned by the server's `/v1/models` endpoint:
@@ -243,6 +359,105 @@ and keeps served IDs such as `gpt-6-luna` and `openai:custom-model` unchanged.
 An empty or failed catalog refresh does not select a model from another provider.
 Question submission is disabled until discovery succeeds and a model is available;
 reopen Settings to retry the model list.
+
+## Option 3: Hosted OpenAI (paid)
+
+Use this optional hosted setup primarily when you do not have hardware suitable
+for local inference. No Ollama, vLLM, or TEI model server is required when both
+generation and embeddings use OpenAI, but MyGPT's application services still
+need to run. This follows the backend's
+[OpenAI LLM setup](../backend/README.md#openai-llms) and
+[OpenAI embedding setup](../backend/README.md#openai-embeddings-optional).
+
+### 1. Create an OpenAI API key and enable billing
+
+1. Sign in to the [OpenAI developer platform](https://platform.openai.com/) and
+   select or create the project you will use for MyGPT.
+2. Enable API billing for your account/project. **A ChatGPT subscription does
+   not include API usage.** OpenAI generation and embeddings incur API charges.
+3. Open [API keys](https://platform.openai.com/api-keys) and create a secret key
+   for that project. Grant the permissions needed for Responses API and
+   embedding requests, and ensure the project has access to the selected models.
+4. Copy the key directly into the backend environment file described below.
+   Keep it private; do not put it in screenshots, shared messages, source control,
+   `.env_frontend`, or any `VITE_` variable. Follow your organization's secret
+   management policy.
+
+### 2. Configure the backend for hosted OpenAI
+
+Create the repository-root runtime environment files from their templates only
+if they do not already exist, and preserve your database and Django secrets.
+For hosted OpenAI generation and hosted OpenAI embeddings, update `.env_backend`:
+
+```dotenv
+LLM_PROVIDER=ollama
+LLM_BASE_URL=
+LLM_API_KEY=
+OPENAI_API_KEY=<your-openai-api-key>
+
+EMBEDDING_BASE_URL=
+EMBEDDING_MODEL=
+EMBEDDING_API_KEY=
+```
+
+**Why `LLM_PROVIDER=ollama` here?** This retains MyGPT's default dispatcher:
+a non-empty `OPENAI_API_KEY` enables the existing hosted OpenAI profile, which
+uses the **Responses API** at `https://api.openai.com/v1/responses`. Hosted
+embedding requests use `https://api.openai.com/v1/embeddings` with the same key.
+The hosted requests are not sent to Ollama. You do not need to set
+`LLM_PROVIDER=openai` or configure `LLM_BASE_URL` for this profile; an explicit
+`openai` or `vllm` value selects the separate compatible-server adapter instead.
+`openai-responses` is returned metadata, not an accepted `LLM_PROVIDER` value.
+
+The empty `EMBEDDING_*` service settings above remove a previous TEI/compatible
+endpoint so the UI offers hosted OpenAI embedding models. If you intentionally
+want hosted OpenAI generation with TEI embeddings, retain the TEI settings from
+Option 2 instead; generation and embeddings are independent.
+
+### 3. Apply the configuration and use MyGPT
+
+From the repository root, build and start the updated application:
+
+```bash
+docker compose up -d --build backend frontend
+```
+
+If only environment values changed, recreate the backend with
+`docker compose up -d --no-deps --force-recreate backend`. Restarting a container
+alone does not reload the environment file.
+
+1. Reload the browser at `http://localhost:3000`.
+2. The hosted profile currently offers `gpt-6-luna` as its default LLM. Your
+   OpenAI project must have access to that model; its presence in MyGPT's UI
+   does not guarantee account availability.
+3. For document chat, create a **new library** and select an OpenAI embedding
+   model: `text-embedding-3-small` (default, 1536 dimensions),
+   `text-embedding-3-large` (3072 dimensions), or `text-embedding-ada-002`
+   (1536 dimensions). These choices are also available for Zotero uploads.
+   No local model download is needed. First-use registration/calibration can
+   make the initial upload slower.
+4. Upload documents and ask a question, or use direct chat without documents.
+
+You can inspect `http://localhost:8000/api/frontend_settings/` to verify
+`settings.llm_provider` is `openai-responses` and `settings.embedding_provider`
+is `openai` for this all-hosted configuration. The response never includes
+your API key. Authentication, billing/quota, model-access, and incomplete-stream
+errors are surfaced rather than silently retried with another provider.
+
+**Cost and privacy:** Prompts, retrieved document context, conversation history,
+and supplied tool results are sent to OpenAI. Hosted embeddings also send
+document chunks, retrieval questions, scoring text, and calibration examples.
+Comparison answers and translation can make additional paid requests. Responses
+requests use `store: false`, but this is not a guarantee of zero provider
+retention. Use only approved data and review OpenAI's data-handling policies.
+
+Existing libraries keep their original embeddings and may still require their
+original local embedding service. Re-upload into a new library to switch to
+OpenAI embeddings; do not mix vectors from different models. To return to
+Ollama, follow Option 1, clear `OPENAI_API_KEY`, recreate the backend, and reload
+the browser.
+
+## Provider routing and shared settings
 
 The `api/frontend_settings/` response always includes two independent fields:
 

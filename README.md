@@ -55,10 +55,6 @@
 
 # MyGPT
 
-For vLLM generation with Hugging Face Text Embeddings Inference (TEI), see the
-[vLLM + TEI setup guide](docs/model-providers.md#quick-start-vllm--hugging-face-tei).
-Ollama remains the default.
-
 ChatGPT has revolutionized creative occupations, but tasks requiring factual backing suffer from generalized models and limitations such as hallucinations and inconsistency. Here, we present MyGPT — an open-source Large Language Model (LLM) pipeline to ask questions for content from a curated list of publications or video/audio lectures. MyGPT minimizes hallucination by providing a context for the question and generates accurate answers with source citing. MyGPT can run on personal devices or cloud infrastructures and can help with complex tasks such as literature review and learning. 
 
 **Research article:** The MyGPT article is published in *Nature Communications*, volume 17, article 11939 (2026). Read the article via DOI [10.1038/s41467-026-78509-6](https://doi.org/10.1038/s41467-026-78509-6). See [Citation](#citation) for citation details.
@@ -76,7 +72,7 @@ ChatGPT has revolutionized creative occupations, but tasks requiring factual bac
 We have divided the MyGPT pipeline architecture into three sections: 
 1. <ins>User interface (UI)</ins>: The UI is the front-end of the pipeline. It is a web application that allows users to interact with the pipeline. The UI is built using ReactJS.
 2. <ins>Backend server</ins>: The backend server is responsible for handling requests from the UI and sending them to the LLM server. The backend server is built using Python Django.
-3. <ins>LLM provider</ins>: Answers can be generated with Ollama, vLLM/OpenAI-compatible servers, or the OpenAI Responses API (default hosted model: `gpt-6-luna`). Embeddings can independently use Hugging Face TEI through the OpenAI Embeddings API.
+3. <ins>LLM provider</ins>: Ollama is the recommended default for generation and embeddings. vLLM and Hugging Face TEI are alternative self-hosted generation and embedding servers, respectively. Hosted OpenAI APIs are an optional paid fallback for users without suitable inference hardware.
 
 ## Installation
 
@@ -107,22 +103,26 @@ MyGPT can be installed on following environments:
 - [Server/VM with GPU](#server-or-vm-with-gpu)
 - [Cloud services (Azure)](#cloud-services-azure)
 
-### vLLM + Hugging Face TEI (without Ollama)
+## Choosing a model provider
 
-Use **vLLM** for generation and **Hugging Face Text Embeddings Inference (TEI)**
-for document/query embeddings. Both use OpenAI-compatible APIs:
+**Ollama is MyGPT's preferred LLM provider, the recommended default, and the
+easiest way to get started.**
 
-| Service | Example model | Port |
-| --- | --- | --- |
-| vLLM Chat Completions | `openai/gpt-oss-20b` | 8001 |
-| TEI Embeddings | `nomic-ai/nomic-embed-text-v1` | 8002 |
-
-Follow the [step-by-step setup guide](docs/model-providers.md#quick-start-vllm--hugging-face-tei)
-for macOS/Linux server commands, backend environment settings, Docker networking,
-API checks, and troubleshooting. No Ollama server is required for generation or
-embeddings in this setup. Keep `OPENAI_API_KEY` blank for this local-only profile.
-The upload UI selects the configured TEI model; existing libraries must be
-re-uploaded into new libraries to change their embedding model.
+- **Ollama (recommended):** Run both generation and embedding models on your
+  own computer or trusted server, with straightforward model downloads and
+  management. Start with the installation guides below.
+- **vLLM + Hugging Face Text Embeddings Inference (TEI):** An alternative
+  self-hosted setup for users who prefer to manage separate generation and
+  embedding servers. vLLM serves the LLM; TEI serves embedding models. These
+  options do not replace Ollama as the recommended starting point. See the
+  [vLLM + TEI setup guide](docs/model-providers.md#quick-start-vllm--hugging-face-tei).
+- **OpenAI (optional paid hosted fallback):** Primarily for users without
+  hardware suitable for local LLM inference. OpenAI APIs are commercial and
+  incur usage charges; they are not a free local-inference option. Prompts,
+  retrieved document context, and text submitted for hosted embeddings leave
+  your infrastructure and are sent to OpenAI. This does not provide the same
+  privacy as fully self-hosted inference; use only data approved for that
+  external service and review its data-handling policies.
 
 ### Desktop Application
 
