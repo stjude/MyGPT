@@ -1,4 +1,5 @@
 import json
+import os
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -10,6 +11,52 @@ from testdb.models import Dataset, FrontEndSettings, Model
 
 
 class APIValidationAndAccessTests(TestCase):
+	@patch('testdb.views.apis.get_zotero_chunks')
+	def test_zotero_embedding_configuration_errors_are_generic(self, get_zotero_chunks):
+		for endpoint, model in (
+			('http://tei:8002/v1', 'private-embedding-model'),
+			('http://tei:8002/v1', ''),
+			('', 'private-embedding-model'),
+		):
+			with self.subTest(endpoint=endpoint, model=model), patch.dict(os.environ, {
+				'EMBEDDING_BASE_URL': endpoint, 'EMBEDDING_MODEL': model,
+			}):
+				with self.assertLogs('testdb.views.apis', level='ERROR'):
+					response = APIClient().post(reverse('add_zotero_collection'), {
+						'embedding_model': 'different-model',
+					})
+					self.assertEqual(response.status_code, 400)
+					self.assertEqual(response.json(), {
+						'error': True,
+						'error_message': 'Unable to select an embedding model. Refresh upload settings or contact the server administrator.',
+					})
+		get_zotero_chunks.assert_not_called()
+
+	@patch('testdb.views.apis.get_zotero_chunks')
+	@patch('testdb.views.apis.resolve_embedding_model')
+	def test_embedding_error_details_are_logged_only(self, resolve_embedding_model, get_zotero_chunks):
+		private_detail = 'Traceback (most recent call last):\n  File "/srv/private/embeddings.py"\nprivate-provider-token'
+		resolve_embedding_model.side_effect = ValueError(private_detail)
+
+		api = APIClient()
+		for url in (
+			'add_zotero_collection', 'upload_documents', 'frontend_settings',
+			'add_demo_dataset', 'add_video_library',
+		):
+			with self.subTest(url=url):
+				method = api.get if url in ('frontend_settings', 'add_demo_dataset') else api.post
+				message = (
+					'Set both EMBEDDING_BASE_URL and EMBEDDING_MODEL for the embedding service'
+					if url == 'frontend_settings' else
+					'Unable to select an embedding model. Refresh upload settings or contact the server administrator.'
+				)
+				with self.assertLogs('testdb.views.apis', level='ERROR') as captured_logs:
+					response = method(reverse(url), {'embedding_model': 'test-model'})
+					self.assertEqual(response.status_code, 503 if url == 'frontend_settings' else 400)
+					self.assertEqual(response.json(), {'error': True, 'error_message': message})
+				self.assertIn(private_detail, '\n'.join(captured_logs.output))
+		get_zotero_chunks.assert_not_called()
+
 	@patch('testdb.views.apis.get_zotero_chunks')
 	def test_zotero_endpoint_rejects_invalid_api_key_before_external_calls(self, get_zotero_chunks):
 		response = APIClient().post(reverse('add_zotero_collection'), {'api_key': '<invalid>'})

@@ -303,7 +303,10 @@ class OpenAIEmbeddingRoutingTests(TestCase):
                 'embedding_model': 'nomic-embed-text:latest', 'stream_progress': stream,
             })
             self.assertEqual(response.status_code, 400)
-            self.assertIn(TEI_ENV['EMBEDDING_MODEL'], response.json()['error_message'])
+            self.assertEqual(
+                response.json()['error_message'],
+                'Unable to select an embedding model. Refresh upload settings or contact the server administrator.',
+            )
         upload.assert_not_called()
         index.assert_not_called()
 
@@ -315,7 +318,10 @@ class OpenAIEmbeddingRoutingTests(TestCase):
                 method = api.get if url == 'add_demo_dataset' else api.post
                 response = method(reverse(url), {'embedding_model': 'nomic-embed-text:latest'})
                 self.assertEqual(response.status_code, 400)
-                self.assertIn('only allows the configured', response.json()['error_message'])
+                self.assertEqual(
+                    response.json()['error_message'],
+                    'Unable to select an embedding model. Refresh upload settings or contact the server administrator.',
+                )
 
     @patch.dict(os.environ, TEI_ENV)
     @patch('testdb.views.apis.add_dataset_from_upload', return_value='Failed_TEI_upload')

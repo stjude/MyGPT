@@ -962,8 +962,12 @@ def add_zotero_dataset(request):
         collection_id_r = request.POST.get('collection_id')
         try:
             embedding_model_request = resolve_embedding_model(request.POST.get('embedding_model'))
-        except ValueError as error:
-            return Response({'error': True, 'error_message': str(error)}, status=400)
+        except ValueError:
+            logger.exception("Unable to resolve Zotero embedding model")
+            return Response({
+                'error': True,
+                'error_message': 'Unable to select an embedding model. Refresh upload settings or contact the server administrator.',
+            }, status=400)
         use_bm25 = request.POST.get('use_bm25')
         chunking_method = request.POST.get('chunking_method')
         user_r = request.POST.get('user')
@@ -1060,8 +1064,12 @@ def upload_documents(request):
     if request.method == 'POST':
         try:
             embedding_model = resolve_embedding_model(request.POST.get('embedding_model'))
-        except ValueError as error:
-            return Response({'error': True, 'error_message': str(error)}, status=400)
+        except ValueError:
+            logger.exception("Unable to resolve upload embedding model")
+            return Response({
+                'error': True,
+                'error_message': 'Unable to select an embedding model. Refresh upload settings or contact the server administrator.',
+            }, status=400)
         if not embedding_model or not re.match(r'^[a-zA-Z0-9_/:\-.]+$', embedding_model):
             return Response({'error': True, 'error_message': 'Invalid embedding model name'}, status=400)
         try:
@@ -1222,8 +1230,12 @@ def get_frontend_settings(request):
     if request.method == 'GET':
         try:
             configured_embedding_model = resolve_embedding_model(None)
-        except ValueError as error:
-            return Response({'error': True, 'error_message': str(error)}, status=503)
+        except ValueError:
+            logger.exception("Unable to resolve frontend embedding model")
+            return Response({
+                'error': True,
+                'error_message': 'Set both EMBEDDING_BASE_URL and EMBEDDING_MODEL for the embedding service',
+            }, status=503)
         # check if settings exist
         if FrontEndSettings.objects.count() == 0:
             # create default settings
@@ -1270,8 +1282,12 @@ def add_demo_dataset_api(request):
     if request.method == 'GET':
         try:
             embedding_model = resolve_embedding_model(request.GET.get('embedding_model'))
-        except ValueError as error:
-            return Response({'error': True, 'error_message': str(error)}, status=400)
+        except ValueError:
+            logger.exception("Unable to resolve demo embedding model")
+            return Response({
+                'error': True,
+                'error_message': 'Unable to select an embedding model. Refresh upload settings or contact the server administrator.',
+            }, status=400)
         datasets = Dataset.objects.all()
         if datasets.count() > 0 and datasets.filter(dataset_name='MyGPT').count() > 0:
             datasets.get(dataset_name='MyGPT').delete()
@@ -1283,8 +1299,12 @@ def add_video_library(request):
     if request.method == 'POST':
         try:
             embedding_model_f = resolve_embedding_model(request.POST.get('embedding_model'))
-        except ValueError as error:
-            return Response({'error': True, 'error_message': str(error)}, status=400)
+        except ValueError:
+            logger.exception("Unable to resolve video embedding model")
+            return Response({
+                'error': True,
+                'error_message': 'Unable to select an embedding model. Refresh upload settings or contact the server administrator.',
+            }, status=400)
         dataset_name_f = request.POST.get('dataset_name').replace(' ', '_')
         video_urls = request.POST.get('video_urls').split(',')
         playlist_url = request.POST.get('playlist_url')
