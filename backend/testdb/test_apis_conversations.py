@@ -155,6 +155,38 @@ class ConversationAndAnswerAPITests(TestCase):
 		self.assertEqual(response.json()['sources'][0]['document'], 'paper.pdf')
 		self.assertEqual(Question.objects.get(question_text=payload['text']).relevance_score, 41)
 
+	@patch('testdb.views.apis.add_embeddings_to_qna')
+	@patch('testdb.views.apis.get_relevance_score', return_value=(0, []))
+	@patch('testdb.views.apis.nearestDataChroma', return_value=([], [], [], [], [], [], []))
+	@patch('testdb.views.apis.retrieve_chunks_by_bm25', return_value=([], []))
+	def test_get_context_skips_reranking_for_none_and_dash_values(
+		self, retrieve, nearest_data, get_relevance, add_embeddings,
+	):
+		self.dataset.use_bm25 = True
+		for value in ('None', '-'):
+			with self.subTest(reranker=value):
+				self.dataset.reranker = value
+				self.dataset.save()
+				payload = {
+					'text': f'Question with reranker {value}',
+					'model_type': self.model.model_name,
+					'dataset': self.dataset.dataset_name,
+					'use_default_qrs': False,
+					'question_best_distance': 0,
+					'question_worst_distance': 1,
+					'maximum_chunks_count': 5,
+					'no_cutoff': True,
+					'skip_highlight': True,
+				}
+
+				response = APIClient().post(reverse('get_context'), payload, format='json')
+
+				self.assertEqual(response.status_code, 200)
+				self.assertEqual(nearest_data.call_args.args[8], 'None')
+				self.assertEqual(retrieve.call_args.args[4], 'None')
+				nearest_data.reset_mock()
+				retrieve.reset_mock()
+
 	@patch('testdb.views.apis.predict_hallucination_index', return_value=0)
 	def test_save_answer_persists_direct_chat_answer(self, predict_hallucination_index):
 		payload = {

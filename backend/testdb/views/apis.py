@@ -297,7 +297,9 @@ def get_context(request):
         no_context = json_request.get('no_context', False)
         use_bm25 = dataset.use_bm25 if hasattr(dataset, 'use_bm25') else False
         reranker = dataset.reranker if hasattr(dataset, 'reranker') else 'None'
-        use_reranker = False if reranker == 'None' else True
+        use_reranker = reranker not in ('None', '-')
+        if not use_reranker:
+            reranker = 'None'
         weight_a = dataset.coefficient_a_Qsem if hasattr(dataset, 'coefficient_a_Qsem') else weight_a_default
         weight_b = dataset.coefficient_b_Qkey if hasattr(dataset, 'coefficient_b_Qkey') else weight_b_default
         weight_c = dataset.coefficient_c_Qrank if hasattr(dataset, 'coefficient_c_Qrank') else weight_c_default
