@@ -4,6 +4,7 @@ ChromaDB vector database operations
 import os
 import re
 import json
+import logging
 import chromadb
 import pandas as pd
 import duckdb
@@ -17,6 +18,24 @@ from .embedding_utils import get_embedding_model_ef
 from .rerank_utils import (
     rerank_sources
 )
+
+logger = logging.getLogger(__name__)
+
+
+class _TqdmLogStream:
+    def __init__(self, logger):
+        self.logger = logger
+
+    def write(self, message):
+        message = message.strip()
+        if message:
+            self.logger.info('%s', message)
+
+    def flush(self):
+        pass
+
+    def isatty(self):
+        return True
 
 
 # Initialize duckdb connection
@@ -54,7 +73,7 @@ def add_to_chroma(dataset_name, embedding_model_request='all-MiniLM-L6-v2', dist
 
     # Create ids from the current count
     count = collection.count()
-    print(f'Collection already contains {count} documents')
+    logger.info('Collection already contains %s documents', count)
 
     # Load the documents in batches of 100
     if count == 0:
@@ -114,7 +133,12 @@ def add_to_chroma(dataset_name, embedding_model_request='all-MiniLM-L6-v2', dist
         batch_size = 100
         total_batches = (len(documents) + batch_size - 1) // batch_size
         for batch_idx, i in enumerate(tqdm(
-            range(0, len(documents), batch_size), desc='Adding documents', unit_scale=batch_size
+            range(0, len(documents), batch_size),
+            desc='Adding documents',
+            unit_scale=batch_size,
+            file=_TqdmLogStream(logger),
+            mininterval=5,
+            disable=False,
         )):
             collection.add(
                 ids=ids[i : i + batch_size],
@@ -137,7 +161,7 @@ def add_to_chroma(dataset_name, embedding_model_request='all-MiniLM-L6-v2', dist
 
         emit_progress(99, 'Finalizing...')
 
-        print(f'Added {new_count - count} documents')
+        logger.info('Added %s documents', new_count - count)
         
         emit_progress(100, 'ChromaDB indexing completed')
         
@@ -157,7 +181,7 @@ def nearestDataChroma(text, dataset_name, focused_document_titles=[], focused_se
 
     # Create ids from the current count
     count = collection.count()
-    print(f'Collection contains {count} documents')
+    logger.info('Collection contains %s documents', count)
 
     keywords = keywords_str.split(';') if keywords_str != '' else []
     focused_document_titles = focused_document_titles if focused_document_titles != [] else ['all']
@@ -232,7 +256,7 @@ def nearestDataChroma(text, dataset_name, focused_document_titles=[], focused_se
             ]}
         )
 
-    print('distances: ', results['distances'][0])
+    logger.info('distances: %s', results['distances'][0])
     library_type = 'papers'
     if len(results['metadatas'][0]) > 0 and "page" in results['metadatas'][0][0]:
         library_type = 'papers'
@@ -279,7 +303,7 @@ def nearestDataChroma(text, dataset_name, focused_document_titles=[], focused_se
             cutoff_distance = results['distances'][0][len(results['distances'][0])-1]
         else:
             cutoff_distance = find_cutoff_distance(results['distances'][0])
-        print('cutoff_distance: ', cutoff_distance)
+        logger.info('cutoff_distance: %s', cutoff_distance)
         titles, pages, starts, stops, chunks, distances = [], [], [], [], [], []
         context = ''
 

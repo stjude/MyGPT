@@ -1,10 +1,12 @@
 """
 General utility helper functions
 """
+import logging
 import re
 from pathlib import Path
 
 
+logger = logging.getLogger(__name__)
 DATASET_NAME_PATTERN = re.compile(r'^[a-zA-Z0-9_-]+$')
 
 
@@ -60,7 +62,7 @@ def find_cutoff_distance(distances):
     distances_diff = []
     for i in range(len(distances)-1):
         distances_diff.append(distances[i+1] - distances[i])
-    print('distances_diff: ', distances_diff)
+    logger.info('distances_diff: %s', distances_diff)
     for i in range(1, len(distances_diff)-1):
         if distances_diff[i+1] > distances_diff[i]:
             cutoff_distance = distances[i+2]

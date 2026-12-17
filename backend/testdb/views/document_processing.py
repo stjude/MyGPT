@@ -3,6 +3,7 @@ Document processing functions for PDFs and other file formats
 """
 import fitz
 import base64
+import logging
 import os
 import shutil
 import subprocess
@@ -13,6 +14,8 @@ from pathlib import Path
 from defusedxml import ElementTree as ET
 from pypdf import PdfReader
 from langchain_community.llms import Ollama
+
+logger = logging.getLogger(__name__)
 
 
 class ExtractedPDFPage:
@@ -54,7 +57,7 @@ def getPDFContent(path):
     try:
         reader = PdfReader(path, strict=False)
         if len(reader.pages) == 0:
-            print(f"PDF structure error: no pages found in {path}")
+            logger.error("PDF structure error: no pages found in %s", path)
             return []
 
         extracted_pages = []
@@ -80,8 +83,8 @@ def getPDFContent(path):
                 extracted_pages.append(ExtractedPDFPage(final_text, i + 1))
 
         return extracted_pages
-    except Exception as e:
-        print(f"Error reading PDF {path}: {e}")
+    except Exception:
+        logger.exception("Error reading PDF %s", path)
         return []
 
 
@@ -171,7 +174,7 @@ def extractPDFImages(path, title, data_list):
             prompt = 'Describe this image and make sure to include anything notable about it (include text you see in the image): '
             ollama = Ollama(base_url="http://localhost:11434", model="llava")
             response = ollama.invoke(prompt, images=[image_b64])
-            print(response, end='', flush=True)
+            logger.info("%s", response)
             data_list.append({'title': title, 'page': page_index, 'content': response, 'type': 'image'})
 
 
@@ -300,7 +303,7 @@ def get_toc_from_grobid(pdf_path):
                 toc.append([1, head_text, int(page) ])  # Assuming level 1 for all headings
             
     else:
-        print(f"Error: {response.status_code} - {response.text}")
+        logger.error("Error: %s - %s", response.status_code, response.text)
 
     # remove header and footer from toc by removing repetitive elements
     if len(toc) > 0:

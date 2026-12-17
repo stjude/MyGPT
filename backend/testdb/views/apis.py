@@ -297,7 +297,7 @@ def get_context(request):
         no_context = json_request.get('no_context', False)
         use_bm25 = dataset.use_bm25 if hasattr(dataset, 'use_bm25') else False
         reranker = dataset.reranker if hasattr(dataset, 'reranker') else 'None'
-        use_reranker = reranker not in ('None', '-')
+        use_reranker = reranker not in ('None', 'none', '-')
         if not use_reranker:
             reranker = 'None'
         weight_a = dataset.coefficient_a_Qsem if hasattr(dataset, 'coefficient_a_Qsem') else weight_a_default
@@ -468,7 +468,7 @@ def get_context(request):
                     paper_name =   paper_obj.path.split('/')[-1].split('_')[0] + '.pdf'
                 else:
                     paper_name =   paper_obj.path.split('/')[-1]
-                print("paper_name: " + paper_name)
+                logger.info("paper_name: %s", paper_name)
                 original_pdf_path = 'data/pdfs/'+ dataset_name + '/' + paper_name
                 highlighted_pdf_path = 'data/pdfs/' + dataset_name + '/' + paper_name.split('.')[0] + '_highlighted.pdf'
 
@@ -738,8 +738,8 @@ def save_answer(request):
                     # round to 3 decimals
                     bm25_scores = [round(score, 3) for score in bm25_scores]
                     keyword_score = round(sum(bm25_scores) / len(bm25_scores) * 100, 2) if bm25_scores else 0
-                except Exception as e:
-                    print('Error in BM25 answer distance: ', e)
+                except Exception:
+                    logger.exception('Error in BM25 answer distance')
                     bm25_scores = []
 
                 # bm25_rerank_scores = rerank_answer_sources(all_contexts, answer_text)
@@ -852,8 +852,8 @@ def save_answer(request):
         hallucination_index_by_ml = 0
         try:
             hallucination_index_by_ml = predict_hallucination_index(vector_scores, bm25_scores, sources, rerank_sentiments)
-        except Exception as e:
-            print('Error calculating random forest hallucination probability:', e)
+        except Exception:
+            logger.exception('Error calculating random forest hallucination probability')
         
         Answer.objects.create(
             answer_text=answer_text,

@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from unittest.mock import mock_open, patch
 
 from django.test import TestCase
 from django.urls import reverse
@@ -128,6 +128,31 @@ class ConversationAndAnswerAPITests(TestCase):
 				self.assertEqual(data['semantic_score'], relevance[0])
 				question = Question.objects.get(question_text=payload['text'], question_dataset=self.dataset)
 				self.assertEqual(question.relevance_score, expected_score)
+
+	@patch('testdb.views.apis.add_embeddings_to_qna')
+	@patch('testdb.views.apis.get_relevance_score', return_value=(80, [0.8]))
+	@patch('testdb.views.apis.nearestDataChroma', return_value=(
+		['paper.pdf'], [1], [], [], ['text'], [0.2], [],
+	))
+	@patch('testdb.views.apis.highlight_pdf')
+	@patch('testdb.views.apis.os.listdir', return_value=[])
+	@patch('testdb.views.apis.open', new_callable=mock_open, read_data=b'pdf')
+	@patch('testdb.views.apis.Papers.objects.filter')
+	def test_get_context_logs_highlighted_paper(
+		self, papers, open_file, listdir, highlight, nearest, relevance, embeddings,
+	):
+		papers.return_value.filter.return_value.__getitem__.return_value.paper_attachment.path = '/data/paper.pdf'
+		payload = {
+			'text': 'New question', 'model_type': self.model.model_name,
+			'dataset': self.dataset.dataset_name, 'use_default_qrs': False,
+			'question_best_distance': 0, 'question_worst_distance': 1,
+			'maximum_chunks_count': 5, 'no_cutoff': True,
+		}
+		with self.assertLogs('testdb.views.apis', level='INFO') as logs:
+			response = APIClient().post(reverse('get_context'), payload, format='json')
+		self.assertEqual(response.status_code, 200)
+		self.assertIn('paper_name: paper.pdf', '\n'.join(logs.output))
+		highlight.assert_called_once()
 
 	@patch('testdb.views.apis.add_embeddings_to_qna')
 	@patch('testdb.views.apis.get_relevance_score', return_value=(0, []))

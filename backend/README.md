@@ -204,6 +204,13 @@ The backend writes INFO-and-above Python/Django logs to both the console and
 Errors logged with `logger.exception(...)` include their full traceback in these
 logs, while API responses retain their public-safe messages. Django request/server
 logs are included; arbitrary `print()` output and other containers' logs are not.
+The ChromaDB `Adding documents` progress bar is logged at intervals of about five
+seconds and remains visible in the terminal.
+Cross-encoder loading start/completion and aggregate reranking progress are
+logged to both destinations. Per-source `Batches` progress bars are disabled;
+third-party weight-loading bars still write to the console rather than the file.
+Application diagnostics from document, dataset, vector, video, and Zotero
+processing are also logged to both destinations.
 
 Files rotate at 10 MiB, retaining five backups named `backend.log.1` through
 `backend.log.5` in addition to the active file (normally about 60 MiB total).
@@ -228,8 +235,9 @@ docker compose up -d --no-deps --force-recreate backend
 New log directories are created with owner-only permissions. Existing
 directories keep their permissions; restrict them appropriately. Startup fails
 explicitly if the directory or log file cannot be created or opened.
-Logs may contain sensitive details from exceptions, including paths, document
-content, or credentials; do not expose them through HTTP or share them unredacted.
+Logs may contain sensitive details, including filenames, generated image
+descriptions, upstream responses, document content, or credentials; do not
+expose them through HTTP or share them unredacted.
 The default directory is excluded from Git and Docker build contexts; ensure
 custom directories are excluded too.
 

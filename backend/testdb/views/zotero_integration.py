@@ -1,6 +1,7 @@
 """
 Zotero integration for importing papers
 """
+import logging
 import os
 import re
 import datetime
@@ -14,6 +15,7 @@ from .document_processing import getPDFContent
 from .helpers import sanitize_filename
 
 BASE_DATA_DIR = Path('data').resolve()
+logger = logging.getLogger(__name__)
 
 
 def _safe_dataset_name(name: str) -> str:
@@ -89,7 +91,7 @@ def get_zotero_chunks(library_id, library_id_type, collection_id, users_api_key,
                 pdf_attachments.append(attachment)
                 titles.append(title)
 
-    print('zotero files loaded')
+    logger.info('zotero files loaded')
 
     data = []
     # make directory for pdfs
@@ -105,7 +107,7 @@ def get_zotero_chunks(library_id, library_id_type, collection_id, users_api_key,
                 f.write(zot.file(attachment['data']['key']))
                 write_success = True
             except:
-                print('error writing pdf')
+                logger.exception('Error writing Zotero PDF')
             if write_success:
                 pages = getPDFContent(pdf_path)
                 papers = Papers.objects.filter(paper_title=title, paper_dataset=dataset)
@@ -146,12 +148,12 @@ def get_zotero_chunks(library_id, library_id_type, collection_id, users_api_key,
                     for split in splits:
                         chunk = {'title': title, 'page': page_num+1, 'content': split, 'type': 'pagechunk'}
                         data.append(chunk)
-    print('zotero chunks loaded')        
+    logger.info('zotero chunks loaded')
 
     chunks_path = _safe_path(BASE_DATA_DIR, 'data_chunks', f'{dataset_name}.txt')
     with chunks_path.open('w') as f:
         for chunk in data:
             # convert chunk to string and write to file
             f.write(str(chunk) + '\n')
-    print('zotero chunks saved to file')
+    logger.info('zotero chunks saved to file')
     return dataset_name

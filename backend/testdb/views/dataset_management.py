@@ -1,6 +1,7 @@
 """
 Dataset management functions
 """
+import logging
 import os
 import re
 import datetime
@@ -17,6 +18,8 @@ from .document_processing import getPDFContent, convert_to_pdf, get_toc_from_gro
 from .helpers import safe_path, sanitize_filename, validate_dataset_name
 from .embedding_utils import get_embedding_model_ef
 from .analytics import add_pca_to_chunks
+
+logger = logging.getLogger(__name__)
 
 
 def add_dataset_from_upload(request, progress_callback=None):
@@ -77,11 +80,11 @@ def add_dataset_from_upload(request, progress_callback=None):
     use_overlap = True if use_overlap == 'Yes' else False
     chunk_size = int(chunk_size)
 
-    print(f'Sentence Transformer: {request.POST.get("embedding_model")}')
-    print(f'Chunk Size: {chunk_size}')
-    print(f'Use Overlap: {use_overlap}')
+    logger.info('Sentence Transformer: %s', request.POST.get("embedding_model"))
+    logger.info('Chunk Size: %s', chunk_size)
+    logger.info('Use Overlap: %s', use_overlap)
     overlap_size = int(0.2 * chunk_size) if use_overlap else 0
-    print(f'Overlap Size: {overlap_size}')
+    logger.info('Overlap Size: %s', overlap_size)
 
     # create dataset
     dataset = Dataset.objects.filter(dataset_name=dataset_name)
@@ -359,7 +362,7 @@ def add_demo_dataset(embedding_model_request='multi-qa-MiniLM-L6-cos-v1'):
 
     # Create ids from the current count
     count = collection.count()
-    print(f'Collection already contains {count} documents')
+    logger.info('Collection already contains %s documents', count)
 
     # Load the documents in batches of 100
     if count == 0:
@@ -387,15 +390,15 @@ def add_demo_dataset(embedding_model_request='multi-qa-MiniLM-L6-cos-v1'):
                     metadatas=metadatas[i : i + 100],  # type: ignore
                 )
             except:
-                print('error adding documents')
+                logger.exception('Error adding documents')
 
         new_count = 0
         try:
             new_count = collection.count()
         except:
-            print('error counting documents')
+            logger.exception('Error counting documents')
         
-        print(f'new_count: {new_count}')
+        logger.info('new_count: %s', new_count)
         dataset = Dataset.objects.create(
             dataset_name=dataset_name,
             library_type='papers',
@@ -426,7 +429,7 @@ def add_demo_dataset(embedding_model_request='multi-qa-MiniLM-L6-cos-v1'):
         # add pca to chunks
         add_pca_to_chunks()
            
-        print(f'Added {new_count - count} documents')
+        logger.info('Added %s documents', new_count - count)
 
 
 def get_conversation_json(question_text):

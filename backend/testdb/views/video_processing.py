@@ -1,6 +1,7 @@
 """
 YouTube video processing functions
 """
+import logging
 import os
 import chromadb
 from tqdm import tqdm
@@ -8,6 +9,8 @@ from youtube_transcript_api import YouTubeTranscriptApi
 
 from ..models import Dataset, EmbeddingModel
 from .embedding_utils import get_embedding_model_ef
+
+logger = logging.getLogger(__name__)
 
 
 def get_youtube_transcript(dataset_name, video_ids, video_titles):
@@ -47,7 +50,7 @@ def get_youtube_transcript(dataset_name, video_ids, video_titles):
         for chunk in transcipt_json_10:
             # convert chunk to string and write to file
             file.write(str(chunk) + '\n')
-    print('video chunks saved to file')
+    logger.info('video chunks saved to file')
 
     return
 
@@ -72,7 +75,7 @@ def add_video_to_chroma(dataset_name, embedding_model_request='multi-qa-MiniLM-L
 
     # Create ids from the current count
     count = collection.count()
-    print(f'Collection already contains {count} documents')
+    logger.info('Collection already contains %s documents', count)
 
     # Load the documents in batches of 100
     if count == 0:
@@ -114,6 +117,6 @@ def add_video_to_chroma(dataset_name, embedding_model_request='multi-qa-MiniLM-L
         dataset.embedding_model = embedding_model
         dataset.save()
 
-        print(f'Added {new_count - count} documents')
+        logger.info('Added %s documents', new_count - count)
 
         return

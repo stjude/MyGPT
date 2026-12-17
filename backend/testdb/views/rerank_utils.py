@@ -1,13 +1,30 @@
 from sentence_transformers import CrossEncoder
 from ..models import RerankerModel
+import logging
 import os
+import time
 import torch
+
+logger = logging.getLogger(__name__)
+
+
+def _log_reranking_progress(sources, label):
+    total = len(sources)
+    logger.info('%s: 0/%d', label, total)
+    last_logged = time.monotonic()
+    for index, source in enumerate(sources, 1):
+        yield source
+        now = time.monotonic()
+        if index == total or now - last_logged >= 5:
+            logger.info('%s: %d/%d', label, index, total)
+            last_logged = now
 
 
 def _load_cross_encoder(model_name_or_path, trust_remote_code=False):
     """Load CrossEncoder while applying tokenizer regex fix for affected Mistral tokenizers."""
+    logger.info('Loading cross-encoder model: %s', model_name_or_path)
     try:
-        return CrossEncoder(
+        model = CrossEncoder(
             model_name_or_path,
             trust_remote_code=trust_remote_code,
             processor_kwargs={"fix_mistral_regex": True},
@@ -15,7 +32,9 @@ def _load_cross_encoder(model_name_or_path, trust_remote_code=False):
         )
     except TypeError:
         # Backward compatibility for sentence-transformers versions without tokenizer_args.
-        return CrossEncoder(model_name_or_path, trust_remote_code=trust_remote_code)
+        model = CrossEncoder(model_name_or_path, trust_remote_code=trust_remote_code)
+    logger.info('Loaded cross-encoder model: %s', model_name_or_path)
+    return model
 
 def rerank_sources(sources, question_text, reranker, language_of_docs='english'):
 
@@ -70,9 +89,9 @@ def rerank_sources(sources, question_text, reranker, language_of_docs='english')
     # RERANK_SCORE_THRESHOLD = 0.3
 
     reranked_sources = []
-    for source in sources:
+    for source in _log_reranking_progress(sources, 'Reranking sources'):
         source_text = source['context']
-        score = cross_encoder.predict([[question_text, source_text]])[0]
+        score = cross_encoder.predict([[question_text, source_text]], show_progress_bar=False)[0]
         score_rounded = round(float(score), 3)
         source['reranked_score'] = score_rounded
         if score_rounded > RERANK_SCORE_THRESHOLD:
@@ -100,8 +119,8 @@ def rerank_answer_sources(sources, answer_text):
         cross_encoder.save_pretrained('/code/data/reranker/cross_encoder_nli_deberta_v3_base')
 
     reranked_scores = []
-    for source in sources:
-        scores = cross_encoder.predict([(answer_text, source)])
+    for source in _log_reranking_progress(sources, 'Reranking answer sources'):
+        scores = cross_encoder.predict([(answer_text, source)], show_progress_bar=False)
         label_mapping = ['contradiction', 'entailment', 'neutral']
         max_index = int(scores.argmax())
         label = [label_mapping[max_index]]
