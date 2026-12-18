@@ -779,7 +779,7 @@ def save_answer(request):
         #     best_distance_a = -1
         #     worst_distance_a = 1.4
 
-        vector_scores = min_max_normalization(vector_distances, best_distance_a, worst_distance_a, False)
+        vector_scores = min_max_normalization(vector_distances, best_distance_a, worst_distance_a, True)
         # round to 3 decimals
         vector_scores = [round(score, 3) for score in vector_scores]
         semantic_score = round(sum(vector_scores) / len(vector_scores) * 100, 2) if vector_scores else 0
