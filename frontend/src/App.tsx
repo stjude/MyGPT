@@ -257,6 +257,7 @@ function App() {
           settingsCallback={settingsCallback} 
           frontendSettings={frontendSettings}
           user={user}
+          openSettings={openSettings}
         />
         {showFAQ?
        <FAQ 
@@ -327,6 +328,7 @@ function App() {
         settingsCallback={settingsCallback} 
         frontendSettings={frontendSettings}
         user={user}
+        openSettings={openSettings}
       />
       {showFAQ?
        <FAQ 
@@ -375,6 +377,7 @@ function App() {
         settingsCallback={settingsCallback} 
         frontendSettings={frontendSettings}
         user={user}
+        openSettings={openSettings}
       />
       {showFAQ?
        <FAQ 

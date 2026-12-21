@@ -23,7 +23,8 @@ function GPTHome(props:{
 	currentSettings:any,
 	settingsCallback:any,
 	frontendSettings: any,
-	user: any
+	user: any,
+	openSettings: any
 }){
 	const llms = props.currentSettings.llms
 	const hasGenerationModel = Boolean(props.currentSettings.selectedLlm) && llms.length > 0
@@ -1188,7 +1189,8 @@ function GPTHome(props:{
 					{ (props.frontendSettings && !props.frontendSettings.restriction_without_login) || (props.frontendSettings.restriction_without_login && props.currentSettings.loggedin) ?
 					<div className='mx-1 inline-block px-2 py-1 bg-panel2 dark:bg-stjude dark:text-white rounded-md cursor-pointer hover:bg-slate-200' 
 						onClick={()=>{
-							props.settingsCallback({...props.currentSettings, selectedPanel: 'chatsettings', showSettings: true})
+							props.settingsCallback({...props.currentSettings, selectedPanel: 'llms'})
+							props.openSettings()
 						}}>
 						<Cog6ToothIcon className='w-4 h-4 inline-block'/>
 					</div> : <></>}
