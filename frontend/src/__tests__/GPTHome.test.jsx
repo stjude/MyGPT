@@ -71,7 +71,7 @@ describe('GPTHome', () => {
     vi.restoreAllMocks()
   })
 
-  const renderGPTHome = (overrides = {}, frontendOverrides = {}) => {
+  const renderGPTHome = (overrides = {}, frontendOverrides = {}, callbacks = {}) => {
     const currentSettings = {
       ...defaultSettings,
       ...overrides,
@@ -85,7 +85,8 @@ describe('GPTHome', () => {
     return render(
       <GPTHome
         currentSettings={currentSettings}
-        settingsCallback={vi.fn()}
+        settingsCallback={callbacks.settingsCallback || vi.fn()}
+        openSettings={callbacks.openSettings || vi.fn()}
         frontendSettings={frontendSettings}
         user={{ user_email: '', otherRoles: [] }}
       />
@@ -288,6 +289,23 @@ describe('GPTHome', () => {
   it('renders current library controls', () => {
     renderGPTHome()
     expect(screen.getByText(/Current library/i)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['GPT model', 'llms'],
+    ['Current library', 'datasets'],
+  ])('%s gear opens Settings on the %s panel', (label, panel) => {
+    const settingsCallback = vi.fn()
+    const openSettings = vi.fn()
+    renderGPTHome({}, {}, { settingsCallback, openSettings })
+    settingsCallback.mockClear()
+
+    // each gear follows its label and dropdown
+    const gear = screen.getByText(label).nextElementSibling.nextElementSibling
+    fireEvent.click(gear)
+
+    expect(settingsCallback).toHaveBeenCalledWith(expect.objectContaining({ selectedPanel: panel }))
+    expect(openSettings).toHaveBeenCalledTimes(1)
   })
 
   it('renders question input with default placeholder', () => {
