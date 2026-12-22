@@ -33,7 +33,7 @@ jobs:
         scope: '@mb-group'
 
     - name: Install
-      run: npm install
+      run: npm ci
       working-directory: ./frontend
 
     - name: Build
